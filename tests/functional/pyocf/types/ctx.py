@@ -10,7 +10,7 @@ import weakref
 
 from .logger import LoggerOps, Logger
 from .data import DataOps, Data
-from .cleaner import CleanerOps, Cleaner
+from .timer import TimerOps, Timer
 from .shared import OcfError
 from ..ocf import OcfLib
 from .queue import Queue
@@ -20,7 +20,7 @@ from .volume import Volume
 class OcfCtxOps(Structure):
     _fields_ = [
         ("data", DataOps),
-        ("cleaner", CleanerOps),
+        ("timer", TimerOps),
         ("logger", LoggerOps),
     ]
 
@@ -32,10 +32,10 @@ class OcfCtxCfg(Structure):
 class OcfCtx:
     default = None
 
-    def __init__(self, lib, name, logger, data, cleaner):
+    def __init__(self, lib, name, logger, data, timer):
         self.logger = logger
         self.data = data
-        self.cleaner = cleaner
+        self.timer = timer
         self.ctx_handle = c_void_p()
         self.lib = lib
         self.volume_types_count = 1
@@ -46,7 +46,7 @@ class OcfCtx:
         self.cfg = OcfCtxCfg(
             name=name,
             ops=OcfCtxOps(
-                data=self.data.get_ops(), cleaner=self.cleaner.get_ops(), logger=logger.get_ops(),
+                data=self.data.get_ops(), timer=self.timer.get_ops(), logger=logger.get_ops(),
             ),
             logger_priv=cast(pointer(logger.get_priv()), c_void_p),
         )
@@ -60,7 +60,7 @@ class OcfCtx:
 
     @classmethod
     def with_defaults(cls, logger):
-        return cls(OcfLib.getInstance(), b"PyOCF default ctx", logger, Data, Cleaner,)
+        return cls(OcfLib.getInstance(), b"PyOCF default ctx", logger, Data, Timer,)
 
     @classmethod
     def get_default(cls):

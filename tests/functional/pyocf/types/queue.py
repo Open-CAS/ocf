@@ -126,7 +126,7 @@ class Queue:
     # is guaranteed without explicit mechanism available to query whether
     # the final state is reached yet. However it is fully within the adapter power
     # to determine this, as OCF executes in context of API calls from the
-    # adapter (like I/O submission, ocf_queue_run, ocf_cleaner_run, management
+    # adapter (like I/O submission, ocf_queue_run, ocf_timer_run, management
     # operations) and I/O completion callbacks. Queue settle is a mechanism to
     # assure ocf_queue_run is not being executed by the thread associated with
     # a queue.

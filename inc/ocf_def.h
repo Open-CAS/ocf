@@ -428,15 +428,6 @@ typedef enum {
  * @}
  */
 
-/**
- * @name OCF cleaner definitions
- * @{
- */
-#define OCF_CLEANER_DISABLE ~0U
-/**
- * @}
- */
-
 #define MAX_TRIM_RQ_SIZE	(512 * KiB)
 
 #endif /* __OCF_DEF_H__ */

@@ -1,5 +1,6 @@
 /*
  * Copyright(c) 2012-2021 Intel Corporation
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
@@ -128,35 +129,43 @@ struct ocf_data_ops {
 };
 
 /**
- * @brief Cleaner operations
+ * @brief Timer operations
+ *
+ * The timer one-shot: it fires at the time requested by the last set(),
+ * unless set() is called again before that.
  */
-struct ocf_cleaner_ops {
+struct ocf_timer_ops {
 	/**
-	 * @brief Initialize cleaner.
+	 * @brief Initialize timer
 	 *
-	 * This function should create worker, thread, timer or any other
-	 * mechanism responsible for calling cleaner routine.
+	 * Create the thread, timer or any other mechanism that calls
+	 * ocf_timer_run() when the timer fires. The timer starts idle.
 	 *
-	 * @param[in] c Descriptor of cleaner to be initialized
+	 * @param[in] timer Timer to be initialized
 	 *
-	 * @retval 0 Cleaner has been initializaed successfully
-	 * @retval Non-zero Cleaner initialization failure
+	 * @retval 0 Timer has been initialized successfully
+	 * @retval Non-zero Timer initialization failure
 	 */
-	int (*init)(ocf_cleaner_t c);
+	int (*init)(ocf_timer_t timer);
 
 	/**
-	 * @brief Kick cleaner thread.
+	 * @brief Set the timer
 	 *
-	 * @param[in] c Descriptor of cleaner to be kicked.
+	 * Make the timer fire in ms milliseconds, replacing the time
+	 * requested by the previous call. Can be called from any context,
+	 * including atomic and interrupt.
+	 *
+	 * @param[in] timer Timer to set
+	 * @param[in] ms Time in milliseconds after which the timer fires
 	 */
-	void (*kick)(ocf_cleaner_t c);
+	void (*set)(ocf_timer_t timer, uint32_t ms);
 
 	/**
-	 * @brief Stop cleaner
+	 * @brief Stop timer
 	 *
-	 * @param[in] c Descriptor of cleaner beeing stopped
+	 * @param[in] timer Timer being stopped
 	 */
-	void (*stop)(ocf_cleaner_t c);
+	void (*stop)(ocf_timer_t timer);
 };
 
 /**
@@ -166,8 +175,8 @@ struct ocf_ctx_ops {
 	/* Context data operations */
 	struct ocf_data_ops data;
 
-	/* Cleaner operations */
-	struct ocf_cleaner_ops cleaner;
+	/* Timer operations */
+	struct ocf_timer_ops timer;
 
 	/* Logger operations */
 	struct ocf_logger_ops logger;
