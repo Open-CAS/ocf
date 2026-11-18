@@ -165,19 +165,20 @@ static inline void ctx_data_secure_erase(ocf_ctx_t ctx, ctx_data_t *dst)
 	return ctx->ops->data.secure_erase(dst);
 }
 
-static inline int ctx_cleaner_init(ocf_ctx_t ctx, ocf_cleaner_t cleaner)
+static inline int ctx_timer_init(ocf_ctx_t ctx, ocf_timer_t timer)
 {
-	return ctx->ops->cleaner.init(cleaner);
+	return ctx->ops->timer.init(timer);
 }
 
-static inline void ctx_cleaner_stop(ocf_ctx_t ctx, ocf_cleaner_t cleaner)
+static inline void ctx_timer_set(ocf_ctx_t ctx, ocf_timer_t timer,
+		uint32_t ms)
 {
-	ctx->ops->cleaner.stop(cleaner);
+	ctx->ops->timer.set(timer, ms);
 }
 
-static inline void ctx_cleaner_kick(ocf_ctx_t ctx, ocf_cleaner_t cleaner)
+static inline void ctx_timer_stop(ocf_ctx_t ctx, ocf_timer_t timer)
 {
-	ctx->ops->cleaner.kick(cleaner);
+	ctx->ops->timer.stop(timer);
 }
 
 /**

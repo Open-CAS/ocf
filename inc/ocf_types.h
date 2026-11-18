@@ -1,6 +1,7 @@
 /*
  * Copyright(c) 2012-2021 Intel Corporation
  * Copyright(c) 2024 Huawei Technologies
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
@@ -96,9 +97,9 @@ typedef uint64_t ocf_forward_token_t;
 typedef struct ocf_queue *ocf_queue_t;
 
 /**
- * @brief handle to cleaner
+ * @brief handle to timer
  */
-typedef struct ocf_cleaner *ocf_cleaner_t;
+typedef struct ocf_timer *ocf_timer_t;
 
 /**
  * @brief handle to metadata_updater

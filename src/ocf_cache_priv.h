@@ -20,6 +20,7 @@
 #include "utils/utils_async_lock.h"
 #include "ocf_stats_priv.h"
 #include "cleaning/cleaning.h"
+#include "ocf_timer.h"
 #include "ocf_logger_priv.h"
 #include "ocf_queue_priv.h"
 #include "promotion/promotion.h"
@@ -109,6 +110,8 @@ struct ocf_cache {
 	} dirty_limit;
 
 	env_atomic attach_pt;
+
+	struct ocf_timer timer;
 
 	struct ocf_cleaner cleaner;
 

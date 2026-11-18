@@ -171,9 +171,9 @@ static void check_ops_provided(const struct ocf_ctx_ops *ops)
 	ENV_BUG_ON(!ops->data.copy);
 	ENV_BUG_ON(!ops->data.secure_erase);
 
-	ENV_BUG_ON(!ops->cleaner.init);
-	ENV_BUG_ON(!ops->cleaner.kick);
-	ENV_BUG_ON(!ops->cleaner.stop);
+	ENV_BUG_ON(!ops->timer.init);
+	ENV_BUG_ON(!ops->timer.set);
+	ENV_BUG_ON(!ops->timer.stop);
 }
 
 /*
