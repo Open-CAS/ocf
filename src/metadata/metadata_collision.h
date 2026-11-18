@@ -41,6 +41,12 @@ void ocf_metadata_get_collision_info(
 		struct ocf_cache *cache, ocf_cache_line_t line,
 		ocf_cache_line_t *next, ocf_cache_line_t *prev);
 
+bool ocf_metadata_test_checkpoint(struct ocf_cache *cache,
+		ocf_cache_line_t line);
+
+void ocf_metadata_set_checkpoint(struct ocf_cache *cache,
+		ocf_cache_line_t line, bool checkpoint);
+
 static inline ocf_cache_line_t ocf_metadata_get_collision_next(
 		struct ocf_cache *cache, ocf_cache_line_t line)
 {

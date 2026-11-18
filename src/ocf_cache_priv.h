@@ -115,6 +115,8 @@ struct ocf_cache {
 
 	struct ocf_cleaner cleaner;
 
+	struct ocf_checkpointer checkpointer;
+
 	struct list_head io_queues;
 	env_spinlock io_queues_lock;
 

@@ -15,6 +15,7 @@
 #include "ocf_seq_detect.h"
 #include "ocf/ocf_prefetch.h"
 #include "metadata/metadata_core.h"
+#include "ocf_checkpointer.h"
 
 #define ocf_core_log_prefix(core, lvl, prefix, fmt, ...) \
 	ocf_cache_log_prefix(ocf_core_get_cache(core), lvl, ".%s" prefix, \
@@ -55,6 +56,8 @@ struct ocf_core {
 
 	struct env_refcnt dirty_refcnt;
 	bool no_dirty;
+
+	struct ocf_core_checkpoint_state checkpoint;
 
 	void *priv;
 };

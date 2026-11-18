@@ -999,6 +999,14 @@ static int _ocf_mngt_init_new_cache(struct ocf_cache_mngt_init_params *params,
 		goto timer_err;
 	}
 
+	result = ocf_checkpointer_init(cache);
+	if (result) {
+		ocf_log(params->ctx, log_err,
+				"Failed to initialize cache %s checkpointer\n",
+				new_cache_name);
+		goto checkpointer_err;
+	}
+
 	result = !env_refcnt_inc(&cache->refcnt.cache);
 	if (result) {
 		ocf_log(params->ctx, log_crit,
@@ -1021,6 +1029,8 @@ static int _ocf_mngt_init_new_cache(struct ocf_cache_mngt_init_params *params,
 	return 0;
 
 cache_refcnt_inc_err:
+	ocf_checkpointer_deinit(cache);
+checkpointer_err:
 	ocf_timer_deinit(cache);
 timer_err:
 	ocf_metadata_concurrency_deinit(&cache->metadata_lock);
@@ -1619,6 +1629,7 @@ static void _ocf_mngt_init_handle_error(ocf_ctx_t ctx,
 	if (!params->flags.cache_alloc)
 		return;
 
+	ocf_checkpointer_deinit(cache);
 	ocf_timer_deinit(cache);
 
 	ocf_metadata_concurrency_deinit(&cache->metadata_lock);
@@ -1655,6 +1666,7 @@ static void _ocf_mngt_cache_init(ocf_cache_t cache,
 	cache->conf_meta->cache_mode = params->metadata.cache_mode;
 	cache->conf_meta->dirty_limit_policy = ocf_dirty_limit_policy_default;
 	cache->conf_meta->max_dirty_lines = 0;
+	cache->conf_meta->checkpoint_target = OCF_CHECKPOINT_TARGET_DEFAULT;
 	cache->conf_meta->promotion_policy_type = params->metadata.promotion_policy;
 	cache->conf_meta->prefetch_mask = OCF_PF_MASK_DEFAULT;
 	ocf_prefetch_setup(cache);
@@ -2436,6 +2448,7 @@ static void _ocf_mngt_cache_dealloc(void *priv)
 	ctx = cache->owner;
 	ocf_metadata_deinit(cache);
 	ocf_metadata_concurrency_deinit(&cache->metadata_lock);
+	ocf_checkpointer_deinit(cache);
 	ocf_timer_deinit(cache);
 
 	if (!cache->metadata.is_volatile)
@@ -4127,10 +4140,16 @@ static void ocf_mngt_cache_detach_finish(ocf_pipeline_t pipeline,
 {
 	struct ocf_mngt_cache_unplug_context *context = priv;
 	ocf_cache_t cache = context->cache;
+	ocf_core_t core;
+	ocf_core_id_t core_id;
 
 	env_refcnt_unfreeze(&cache->refcnt.dirty);
 
 	if (!error) {
+		/* No cleaner any more - the checkpoints end here */
+		for_each_core(cache, core, core_id)
+			ocf_core_checkpoint_abort(core);
+
 		if (!context->cache_write_error) {
 			ocf_cache_log(cache, log_info,
 				"Device successfully detached\n");

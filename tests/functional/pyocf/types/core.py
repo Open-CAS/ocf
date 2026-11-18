@@ -22,8 +22,10 @@ from ctypes import (
     byref,
     create_string_buffer,
     POINTER,
+    CFUNCTYPE,
 )
 from datetime import timedelta
+from threading import Event
 
 from .data import Data
 from .io import Io, IoDir
@@ -34,6 +36,29 @@ from .stats.shared import UsageStats, RequestsStats, BlocksStats, ErrorsStats
 from .volume import Volume
 from ..ocf import OcfLib
 from ..utils import Size, struct_to_dict
+
+
+CHECKPOINT_END = CFUNCTYPE(None, c_void_p, c_void_p, c_int)
+
+
+class CoreCheckpoint:
+    """Core checkpoint request: ocf_core_checkpoint() and its completion."""
+
+    def __init__(self, core, duration=0):
+        self.done = Event()
+        self.error = None
+        self._end = CHECKPOINT_END(self._complete)
+        status = lib.ocf_core_checkpoint(core.handle, duration, self._end, None)
+        if status:
+            raise OcfError("Couldn't start core checkpoint", status)
+
+    def _complete(self, core, priv, error):
+        self.error = error
+        self.done.set()
+
+    def wait(self, timeout=None):
+        assert self.done.wait(timeout), "Core checkpoint not completed"
+        return self.error
 
 
 class UserMetadata(Structure):
@@ -222,6 +247,9 @@ class Core:
     def reset_stats(self):
         lib.ocf_core_stats_initialize(self.handle)
 
+    def checkpoint(self, duration=0):
+        return CoreCheckpoint(self, duration)
+
     def set_no_dirty(self, no_dirty: bool):
         self.cache.owner.lib.ocf_mngt_core_set_no_dirty(self.handle, no_dirty)
 
@@ -251,5 +279,7 @@ lib.ocf_mngt_core_flush.argtypes = [c_void_p, c_void_p, c_void_p]
 lib.ocf_mngt_core_flush.restype = c_void_p
 lib.ocf_mngt_cache_detach_core.argtypes = [c_void_p, c_void_p, c_void_p]
 lib.ocf_mngt_cache_detach_core.restype = c_void_p
+lib.ocf_core_checkpoint.argtypes = [c_void_p, c_uint32, CHECKPOINT_END, c_void_p]
+lib.ocf_core_checkpoint.restype = c_int
 lib.ocf_mngt_core_set_no_dirty.argtypes = [c_void_p, c_bool]
 lib.ocf_mngt_core_set_no_dirty.restype = None

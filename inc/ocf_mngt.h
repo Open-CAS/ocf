@@ -989,6 +989,39 @@ int ocf_mngt_cache_set_dirty_limit_policy(ocf_cache_t cache,
 int ocf_mngt_cache_get_dirty_limit_policy(ocf_cache_t cache,
 		ocf_dirty_limit_policy *policy);
 
+#define OCF_CHECKPOINT_TARGET_MIN 1
+#define OCF_CHECKPOINT_TARGET_MAX 100
+#define OCF_CHECKPOINT_TARGET_DEFAULT 90
+
+/**
+ * @brief Set the checkpoint target of a cache
+ *
+ * The flush of a core checkpoint is paced to finish at this share of its
+ * duration, the rest of it is a reserve. Applies from the next pacing step.
+ *
+ * @attention This changes only runtime state. To make changes persistent
+ *            use function ocf_mngt_cache_save().
+ *
+ * @param[in] cache Cache handle
+ * @param[in] target Share of the duration in percent
+ *	<OCF_CHECKPOINT_TARGET_MIN-OCF_CHECKPOINT_TARGET_MAX>
+ *
+ * @retval 0 Target set successfully
+ * @retval Non-zero Error occurred and target has not been set
+ */
+int ocf_mngt_cache_set_checkpoint_target(ocf_cache_t cache, uint32_t target);
+
+/**
+ * @brief Get the checkpoint target of a cache
+ *
+ * @param[in] cache Cache handle
+ * @param[out] target Share of the duration in percent
+ *
+ * @retval 0 Target retrieved successfully
+ * @retval Non-zero Error occurred and target has not been retrieved
+ */
+int ocf_mngt_cache_get_checkpoint_target(ocf_cache_t cache, uint32_t *target);
+
 /**
  * @brief Completion callback of switch cleaning policy operation
  *
