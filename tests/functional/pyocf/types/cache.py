@@ -44,6 +44,7 @@ from .io import IoDir
 from .ioclass import IoClassesInfo, IoClassInfo
 from .stats.shared import UsageStats, RequestsStats, BlocksStats, ErrorsStats
 from .ctx import OcfCtx
+from .timer import Timer
 from .volume import RamVolume, Volume
 
 
@@ -411,6 +412,30 @@ class Cache:
         self.write_unlock()
         if status:
             raise OcfError("Error setting dirty limit policy", status)
+
+    def set_checkpoint_target(self, target: int):
+        self.write_lock()
+
+        status = self.owner.lib.ocf_mngt_cache_set_checkpoint_target(self.cache_handle, target)
+
+        self.write_unlock()
+        if status:
+            raise OcfError("Error setting checkpoint target", status)
+
+    def get_checkpoint_target(self):
+        target = c_uint32()
+
+        self.read_lock()
+
+        status = self.owner.lib.ocf_mngt_cache_get_checkpoint_target(
+            self.cache_handle, byref(target)
+        )
+
+        self.read_unlock()
+        if status:
+            raise OcfError("Error getting checkpoint target", status)
+
+        return target.value
 
     def get_dirty_limit_policy(self):
         policy = c_uint32()
@@ -1282,6 +1307,15 @@ class Cache:
         if err != OcfErrorCode.OCF_OK:
             raise OcfError("Failed stopping cache", c.results["error"])
 
+    CHECKPOINT_IDLE = 0xFFFFFFFF
+
+    def checkpoint_step(self):
+        """Run the timer events due, a step of the core checkpoint flush among
+        them, in manual timer mode; returns the time in ms until the next
+        one is due, CHECKPOINT_IDLE if there is nothing to run."""
+        next_ms = Timer.run(self)
+        return self.CHECKPOINT_IDLE if next_ms is None else next_ms
+
     def flush(self):
         self.write_lock()
 
@@ -1346,6 +1380,10 @@ lib.ocf_mngt_cache_set_dirty_limit_policy.argtypes = [c_void_p, c_uint32]
 lib.ocf_mngt_cache_set_dirty_limit_policy.restype = c_int
 lib.ocf_mngt_cache_get_dirty_limit_policy.argtypes = [c_void_p, POINTER(c_uint32)]
 lib.ocf_mngt_cache_get_dirty_limit_policy.restype = c_int
+lib.ocf_mngt_cache_set_checkpoint_target.argtypes = [c_void_p, c_uint32]
+lib.ocf_mngt_cache_set_checkpoint_target.restype = c_int
+lib.ocf_mngt_cache_get_checkpoint_target.argtypes = [c_void_p, POINTER(c_uint32)]
+lib.ocf_mngt_cache_get_checkpoint_target.restype = c_int
 lib.ocf_mngt_core_set_seq_cutoff_policy_all.restype = c_int
 lib.ocf_mngt_core_set_seq_cutoff_threshold_all.argtypes = [c_void_p, c_uint32]
 lib.ocf_mngt_core_set_seq_cutoff_threshold_all.restype = c_int

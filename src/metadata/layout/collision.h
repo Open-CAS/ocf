@@ -19,7 +19,9 @@ struct ocf_metadata_list_info {
 		struct {
 			/* Previous cache line in collision list */
 			ocf_cache_line_t prev_col : OCF_CACHE_LINE_BITS;
-			ocf_cache_line_t unused : 3;
+			/* Dirty at checkpoint start time */
+			ocf_cache_line_t checkpoint : 1;
+			ocf_cache_line_t unused : 2;
 			/* Next cache line in collision list*/
 			ocf_cache_line_t next_col : OCF_CACHE_LINE_BITS;
 			ocf_cache_line_t unused2 : 3;
