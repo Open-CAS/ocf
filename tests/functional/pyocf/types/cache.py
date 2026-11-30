@@ -34,6 +34,7 @@ from .shared import (
     CacheLines,
     OcfCompletion,
     SeqCutOffPolicy,
+    DirtyLimitPolicy,
 )
 from ..utils import Size, struct_to_dict, range_inclusive
 from .core import Core
@@ -401,6 +402,30 @@ class Cache:
             raise OcfError("Error getting dirty limit", status)
 
         return max_lines.value
+
+    def set_dirty_limit_policy(self, policy: DirtyLimitPolicy):
+        self.write_lock()
+
+        status = self.owner.lib.ocf_mngt_cache_set_dirty_limit_policy(self.cache_handle, policy)
+
+        self.write_unlock()
+        if status:
+            raise OcfError("Error setting dirty limit policy", status)
+
+    def get_dirty_limit_policy(self):
+        policy = c_uint32()
+
+        self.read_lock()
+
+        status = self.owner.lib.ocf_mngt_cache_get_dirty_limit_policy(
+            self.cache_handle, byref(policy)
+        )
+
+        self.read_unlock()
+        if status:
+            raise OcfError("Error getting dirty limit policy", status)
+
+        return DirtyLimitPolicy(policy.value)
 
     def change_cache_mode(self, cache_mode: CacheMode):
         self.write_lock()
@@ -1317,6 +1342,10 @@ lib.ocf_mngt_cache_set_dirty_limit.argtypes = [c_void_p, c_uint32]
 lib.ocf_mngt_cache_set_dirty_limit.restype = c_int
 lib.ocf_mngt_cache_get_dirty_limit.argtypes = [c_void_p, POINTER(c_uint32)]
 lib.ocf_mngt_cache_get_dirty_limit.restype = c_int
+lib.ocf_mngt_cache_set_dirty_limit_policy.argtypes = [c_void_p, c_uint32]
+lib.ocf_mngt_cache_set_dirty_limit_policy.restype = c_int
+lib.ocf_mngt_cache_get_dirty_limit_policy.argtypes = [c_void_p, POINTER(c_uint32)]
+lib.ocf_mngt_cache_get_dirty_limit_policy.restype = c_int
 lib.ocf_mngt_core_set_seq_cutoff_policy_all.restype = c_int
 lib.ocf_mngt_core_set_seq_cutoff_threshold_all.argtypes = [c_void_p, c_uint32]
 lib.ocf_mngt_core_set_seq_cutoff_threshold_all.restype = c_int

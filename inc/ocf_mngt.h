@@ -930,7 +930,7 @@ int ocf_mngt_cache_set_mode(ocf_cache_t cache, ocf_cache_mode_t mode);
  *            use function ocf_mngt_cache_save().
  *
  * @param[in] cache Cache handle
- * @param[in] max_lines Maximum number of dirty cache lines, 0 for no limit
+ * @param[in] max_lines Maximum number of dirty cache lines
  *
  * @retval 0 Limit has been set successfully
  * @retval Non-zero Error occurred and the limit has not been set
@@ -941,12 +941,39 @@ int ocf_mngt_cache_set_dirty_limit(ocf_cache_t cache, uint32_t max_lines);
  * @brief Get the maximum number of dirty cache lines
  *
  * @param[in] cache Cache handle
- * @param[out] max_lines Maximum number of dirty cache lines, 0 for no limit
+ * @param[out] max_lines Maximum number of dirty cache lines
  *
  * @retval 0 Limit has been retrieved successfully
  * @retval Non-zero Error occurred
  */
 int ocf_mngt_cache_get_dirty_limit(ocf_cache_t cache, uint32_t *max_lines);
+
+/**
+ * @brief Set the dirty limit policy
+ *
+ * @attention This changes only runtime state. To make changes persistent
+ *            use function ocf_mngt_cache_save().
+ *
+ * @param[in] cache Cache handle
+ * @param[in] policy Dirty limit policy
+ *
+ * @retval 0 Policy has been set successfully
+ * @retval Non-zero Error occurred and the policy has not been set
+ */
+int ocf_mngt_cache_set_dirty_limit_policy(ocf_cache_t cache,
+		ocf_dirty_limit_policy policy);
+
+/**
+ * @brief Get the dirty limit policy
+ *
+ * @param[in] cache Cache handle
+ * @param[out] policy Dirty limit policy
+ *
+ * @retval 0 Policy has been retrieved successfully
+ * @retval Non-zero Error occurred
+ */
+int ocf_mngt_cache_get_dirty_limit_policy(ocf_cache_t cache,
+		ocf_dirty_limit_policy *policy);
 
 /**
  * @brief Completion callback of switch cleaning policy operation
