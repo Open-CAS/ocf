@@ -276,6 +276,23 @@ typedef enum {
 } ocf_seq_cutoff_policy;
 
 /**
+ * Dirty limit policies
+ */
+typedef enum {
+	ocf_dirty_limit_policy_never = 0,
+		/*!< Dirty limit disabled */
+
+	ocf_dirty_limit_policy_always,
+		/*!< Dirty limit always on */
+
+	ocf_dirty_limit_policy_max,
+		/*!< Stopper of dirty limit policy enumerator */
+
+	ocf_dirty_limit_policy_default = ocf_dirty_limit_policy_never,
+		/*!< Default dirty limit policy */
+} ocf_dirty_limit_policy;
+
+/**
  * OCF supported promotion policy types
  */
 typedef enum {

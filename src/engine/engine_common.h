@@ -110,8 +110,10 @@ static inline bool ocf_engine_dirty_limit_reached(struct ocf_request *req)
 	uint32_t new_lines;
 	uint64_t dirty_lines;
 
-	if (!max_lines)
+	if (req->cache->conf_meta->dirty_limit_policy !=
+			ocf_dirty_limit_policy_always) {
 		return false;
+	}
 
 	/* Cache lines without any dirty sector become dirty */
 	new_lines = req->core_line_count - req->info.dirty_any;

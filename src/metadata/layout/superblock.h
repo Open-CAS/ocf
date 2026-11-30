@@ -82,6 +82,7 @@ struct ocf_superblock_config {
 	unsigned long valid_core_bitmap[OCF_DIV_ROUND_UP_STATIC(OCF_CORE_NUM,
 			sizeof(unsigned long) * 8)];
 
+	ocf_dirty_limit_policy dirty_limit_policy;
 	uint32_t max_dirty_lines;
 
 	bool cleaner_disabled;

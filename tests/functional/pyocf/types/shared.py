@@ -182,6 +182,12 @@ class SeqCutOffPolicy(IntEnum):
     DEFAULT = FULL
 
 
+class DirtyLimitPolicy(IntEnum):
+    NEVER = 0
+    ALWAYS = 1
+    DEFAULT = NEVER
+
+
 class CacheLines(S):
     def __init__(self, count: int, line_size: CacheLineSize):
         self.bytes = count * line_size

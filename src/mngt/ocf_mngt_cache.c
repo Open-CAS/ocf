@@ -1629,6 +1629,7 @@ static void _ocf_mngt_cache_init(ocf_cache_t cache,
 	 * Super block elements initialization
 	 */
 	cache->conf_meta->cache_mode = params->metadata.cache_mode;
+	cache->conf_meta->dirty_limit_policy = ocf_dirty_limit_policy_default;
 	cache->conf_meta->max_dirty_lines = 0;
 	cache->conf_meta->promotion_policy_type = params->metadata.promotion_policy;
 	cache->conf_meta->prefetch_mask = OCF_PF_MASK_DEFAULT;
@@ -3744,6 +3745,36 @@ int ocf_mngt_cache_get_dirty_limit(ocf_cache_t cache, uint32_t *max_lines)
 		return -OCF_ERR_CACHE_STANDBY;
 
 	*max_lines = cache->conf_meta->max_dirty_lines;
+
+	return 0;
+}
+
+int ocf_mngt_cache_set_dirty_limit_policy(ocf_cache_t cache,
+		ocf_dirty_limit_policy policy)
+{
+	OCF_CHECK_NULL(cache);
+
+	if (policy < 0 || policy >= ocf_dirty_limit_policy_max)
+		return -OCF_ERR_INVAL;
+
+	if (ocf_cache_is_standby(cache))
+		return -OCF_ERR_CACHE_STANDBY;
+
+	cache->conf_meta->dirty_limit_policy = policy;
+
+	return 0;
+}
+
+int ocf_mngt_cache_get_dirty_limit_policy(ocf_cache_t cache,
+		ocf_dirty_limit_policy *policy)
+{
+	OCF_CHECK_NULL(cache);
+	OCF_CHECK_NULL(policy);
+
+	if (ocf_cache_is_standby(cache))
+		return -OCF_ERR_CACHE_STANDBY;
+
+	*policy = cache->conf_meta->dirty_limit_policy;
 
 	return 0;
 }

@@ -9,7 +9,7 @@ from pyocf.rio import Rio, ReadWrite
 from pyocf.types.cache import Cache, CacheMode
 from pyocf.types.core import Core
 from pyocf.types.io import IoDir
-from pyocf.types.shared import CacheLineSize, SeqCutOffPolicy
+from pyocf.types.shared import CacheLineSize, DirtyLimitPolicy, SeqCutOffPolicy
 from pyocf.types.volume import RamVolume
 from pyocf.types.volume_core import CoreVolume
 from pyocf.time import advance_time_ms
@@ -17,21 +17,28 @@ from pyocf.utils import Size
 
 
 @pytest.mark.parametrize("limit", [1, 1234, 0xFFFFFFFF, 0])
-def test_dirty_limit_get_set(pyocf_ctx, limit):
+@pytest.mark.parametrize("policy", [DirtyLimitPolicy.ALWAYS, DirtyLimitPolicy.NEVER])
+def test_dirty_limit_get_set(pyocf_ctx, policy, limit):
     cache = Cache.start_on_device(RamVolume(Size.from_MiB(50)), cache_mode=CacheMode.WB)
-    assert cache.get_dirty_limit() == 0, "no limit by default"
+    assert cache.get_dirty_limit_policy() == DirtyLimitPolicy.NEVER, "disabled by default"
+    assert cache.get_dirty_limit() == 0
+    cache.set_dirty_limit_policy(policy)
     cache.set_dirty_limit(limit)
+    assert cache.get_dirty_limit_policy() == policy
     assert cache.get_dirty_limit() == limit
 
 
-@pytest.mark.parametrize("limit", [1, 1234, 0xFFFFFFFF])
-def test_dirty_limit_persistent(pyocf_ctx, limit):
+@pytest.mark.parametrize("limit", [1, 1234, 0xFFFFFFFF, 0])
+@pytest.mark.parametrize("policy", [DirtyLimitPolicy.ALWAYS, DirtyLimitPolicy.NEVER])
+def test_dirty_limit_persistent(pyocf_ctx, policy, limit):
     cache_device = RamVolume(Size.from_MiB(50))
     cache = Cache.start_on_device(cache_device, cache_mode=CacheMode.WB)
+    cache.set_dirty_limit_policy(policy)
     cache.set_dirty_limit(limit)
     cache.stop()
 
     cache = Cache.load_from_device(cache_device, open_cores=False)
+    assert cache.get_dirty_limit_policy() == policy, "policy restored from metadata"
     assert cache.get_dirty_limit() == limit, "limit restored from metadata"
 
 
@@ -52,6 +59,7 @@ def test_dirty_limit_lazy_write(pyocf_ctx, cls, mode, limit):
     cache.set_seq_cut_off_policy(SeqCutOffPolicy.NEVER)
     vol = CoreVolume(core)
     queue = cache.get_default_queue()
+    cache.set_dirty_limit_policy(DirtyLimitPolicy.ALWAYS)
     cache.set_dirty_limit(limit)
 
     (
@@ -169,6 +177,7 @@ def test_dirty_limit_request_size(pyocf_ctx, cls, mode, limit):
     cache.set_seq_cut_off_policy(SeqCutOffPolicy.NEVER)
     vol = CoreVolume(core)
     queue = cache.get_default_queue()
+    cache.set_dirty_limit_policy(DirtyLimitPolicy.ALWAYS)
     cache.set_dirty_limit(limit)
 
     (
@@ -258,7 +267,7 @@ def test_dirty_limit_request_size(pyocf_ctx, cls, mode, limit):
 @pytest.mark.parametrize("limit", [2, 16, 128])
 @pytest.mark.parametrize("cls", CacheLineSize)
 def test_dirty_limit_disabled(pyocf_ctx, cls, limit):
-    """With the limit set back to 0 writes are written back without a limit"""
+    """With the policy set back to never writes are written back without a limit"""
     cache_device = RamVolume(Size.from_MiB(50))
     core_device = RamVolume(Size.from_MiB(50))
     cache = Cache.start_on_device(cache_device, cache_line_size=cls, cache_mode=CacheMode.WB)
@@ -267,8 +276,9 @@ def test_dirty_limit_disabled(pyocf_ctx, cls, limit):
     cache.set_seq_cut_off_policy(SeqCutOffPolicy.NEVER)
     vol = CoreVolume(core)
     queue = cache.get_default_queue()
+    cache.set_dirty_limit_policy(DirtyLimitPolicy.ALWAYS)
     cache.set_dirty_limit(limit)
-    cache.set_dirty_limit(0)
+    cache.set_dirty_limit_policy(DirtyLimitPolicy.NEVER)
 
     (
         Rio()
@@ -282,4 +292,34 @@ def test_dirty_limit_disabled(pyocf_ctx, cls, limit):
     assert int(cache.get_stats()["conf"]["dirty"]) == limit + 1
 
     cache.flush()
+    assert core_device.md5() == vol.md5()
+
+
+@pytest.mark.parametrize("mode", [m for m in CacheMode if m.lazy_write()])
+@pytest.mark.parametrize("cls", CacheLineSize)
+def test_dirty_limit_zero(pyocf_ctx, cls, mode):
+    """With the limit of 0 no data becomes dirty, all writes are written through"""
+    cache_device = RamVolume(Size.from_MiB(50))
+    core_device = RamVolume(Size.from_MiB(50))
+    cache = Cache.start_on_device(cache_device, cache_line_size=cls, cache_mode=mode)
+    core = Core.using_device(core_device)
+    cache.add_core(core)
+    cache.set_seq_cut_off_policy(SeqCutOffPolicy.NEVER)
+    vol = CoreVolume(core)
+    queue = cache.get_default_queue()
+    cache.set_dirty_limit_policy(DirtyLimitPolicy.ALWAYS)
+    cache.set_dirty_limit(0)
+
+    (
+        Rio()
+        .target(vol)
+        .readwrite(ReadWrite.WRITE)
+        .bs(Size(cls))
+        .size(Size(16 * cls))
+        .run([queue])
+    )
+    assert core_device.get_stats()[IoDir.WRITE] == 16
+    assert int(cache.get_stats()["conf"]["dirty"]) == 0
+
+    # md5() of the exported object closes it - last
     assert core_device.md5() == vol.md5()
