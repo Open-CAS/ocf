@@ -424,75 +424,67 @@ static void _ocf_cleaner_core_io_end(struct ocf_request *req, int error)
 	ocf_queue_push_req(req, OCF_QUEUE_ALLOW_SYNC | OCF_QUEUE_PRIO_HIGH);
 }
 
-static void _ocf_cleaner_core_io_for_dirty_range(struct ocf_request *req,
-		struct ocf_map_info *iter, uint64_t begin, uint64_t end)
+struct ocf_cleaner_span {
+	uint64_t addr;
+	uint64_t bytes;
+	uint64_t offset;
+};
+
+static bool _ocf_cleaner_find_dirty_blocks(ocf_cache_t cache,
+		struct ocf_map_info *iter, uint32_t from, uint32_t *begin,
+		uint32_t *end)
 {
-	uint64_t addr, offset;
-	ocf_cache_t cache = req->cache;
-	ocf_part_id_t part_id = ocf_metadata_get_partition_id(cache,
-			iter->coll_idx);
+	uint32_t blocks = ocf_line_blocks(cache);
+	uint32_t i;
 
-	addr = (ocf_line_size(cache) * iter->core_line)
-			+ BLOCKS_TO_BYTES(begin);
-	offset = (ocf_line_size(cache) * iter->hash)
-			+ BLOCKS_TO_BYTES(begin);
+	if (from >= blocks)
+		return false;
 
-	ocf_core_stats_core_block_update_cleaner(req->core, part_id, OCF_WRITE,
-			BLOCKS_TO_BYTES(end - begin));
-
-	OCF_DEBUG_PARAM(req->cache, "Core write, line = %llu, "
-			"block = %llu, count = %llu", iter->core_line, begin,
-			end - begin);
-
-	ocf_req_forward_core_io(req, OCF_WRITE, addr,
-			BLOCKS_TO_BYTES(end - begin), offset);
-}
-
-static void _ocf_cleaner_core_submit_io(struct ocf_request *req,
-		struct ocf_map_info *iter)
-{
-	uint64_t i, dirty_start = 0;
-	struct ocf_cache *cache = req->cache;
-	bool counting_dirty = false;
-
-	/* Check integrity of entry to be cleaned */
 	if (metadata_test_valid(cache, iter->coll_idx)
 		&& metadata_test_dirty(cache, iter->coll_idx)) {
+		*begin = from;
+		*end = blocks;
+		return true;
+	}
 
-		_ocf_cleaner_core_io_for_dirty_range(req, iter, 0,
-				ocf_line_blocks(cache));
+	for (i = from; i < blocks; i++) {
+		if (_ocf_cleaner_block_is_dirty(cache, iter->coll_idx, i))
+			break;
+	}
+	if (i == blocks)
+		return false;
 
+	*begin = i;
+	for (; i < blocks; i++) {
+		if (!_ocf_cleaner_block_is_dirty(cache, iter->coll_idx, i))
+			break;
+	}
+	*end = i;
+
+	return true;
+}
+
+static void _ocf_cleaner_submit_span(struct ocf_request *req,
+		struct ocf_cleaner_span *span)
+{
+	if (!span->bytes)
 		return;
-	}
 
-	/* Sector cleaning, a little effort is required to this */
-	for (i = 0; i < ocf_line_blocks(cache); i++) {
-		if (!_ocf_cleaner_block_is_dirty(cache, iter->coll_idx, i)) {
-			if (counting_dirty) {
-				counting_dirty = false;
-				_ocf_cleaner_core_io_for_dirty_range(req, iter,
-						dirty_start, i);
-			}
+	OCF_DEBUG_PARAM(req->cache, "Core write, addr = %llu, bytes = %llu",
+			span->addr, span->bytes);
 
-			continue;
-		}
-
-		if (!counting_dirty) {
-			counting_dirty = true;
-			dirty_start = i;
-		}
-
-	}
-
-	if (counting_dirty)
-		_ocf_cleaner_core_io_for_dirty_range(req, iter, dirty_start, i);
+	ocf_req_forward_core_io(req, OCF_WRITE, span->addr, span->bytes,
+			span->offset);
 }
 
 static int _ocf_cleaner_fire_core(struct ocf_request *req)
 {
-	uint32_t i;
-	struct ocf_map_info *iter;
 	ocf_cache_t cache = req->cache;
+	struct ocf_cleaner_span span = { .bytes = 0 };
+	struct ocf_map_info *iter;
+	ocf_part_id_t part_id;
+	uint64_t addr, offset;
+	uint32_t i, begin, end;
 
 	OCF_DEBUG_TRACE(req->cache);
 
@@ -500,8 +492,9 @@ static int _ocf_cleaner_fire_core(struct ocf_request *req)
 
 	/* Submits writes to the core */
 	ocf_req_forward_core_get(req);
+
 	for (i = 0; i < req->core_line_count; i++) {
-		iter = &(req->map[i]);
+		iter = &req->map[i];
 
 		if (iter->invalid) {
 			/* IO read error on cache, skip this item */
@@ -512,15 +505,41 @@ static int _ocf_cleaner_fire_core(struct ocf_request *req)
 			continue;
 
 		ocf_hb_cline_prot_lock_rd(&cache->metadata_lock,
-				req->lock_idx, req->map[i].core_id,
-				req->map[i].core_line);
+				req->lock_idx, iter->core_id, iter->core_line);
 
-		_ocf_cleaner_core_submit_io(req, iter);
+		part_id = ocf_metadata_get_partition_id(cache, iter->coll_idx);
+		end = 0;
+		while (_ocf_cleaner_find_dirty_blocks(cache, iter, end, &begin,
+					&end)) {
+			addr = ocf_line_size(cache) * iter->core_line +
+					BLOCKS_TO_BYTES(begin);
+			offset = ocf_line_size(cache) * iter->hash +
+					BLOCKS_TO_BYTES(begin);
+
+			ocf_core_stats_core_block_update_cleaner(req->core,
+					part_id, OCF_WRITE,
+					BLOCKS_TO_BYTES(end - begin));
+
+			/* Contiguous on the core and in the request data */
+			if (span.bytes && span.addr + span.bytes == addr &&
+					span.offset + span.bytes == offset) {
+				span.bytes += BLOCKS_TO_BYTES(end - begin);
+				continue;
+			}
+
+			_ocf_cleaner_submit_span(req, &span);
+
+			span.addr = addr;
+			span.bytes = BLOCKS_TO_BYTES(end - begin);
+			span.offset = offset;
+		}
 
 		ocf_hb_cline_prot_unlock_rd(&cache->metadata_lock,
-				req->lock_idx, req->map[i].core_id,
-				req->map[i].core_line);
+				req->lock_idx, iter->core_id, iter->core_line);
 	}
+
+	_ocf_cleaner_submit_span(req, &span);
+
 	ocf_req_forward_core_put(req);
 
 	return 0;
