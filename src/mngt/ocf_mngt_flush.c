@@ -79,6 +79,8 @@ struct ocf_mngt_cache_flush_context {
 		bool metadata_freeze : 1;
 	} flags;
 
+	struct env_refcnt *dirty_refcnt;
+
 	/* management operation identifier */
 	enum {
 		flush_cache = 0,
@@ -122,11 +124,16 @@ static void _ocf_mngt_begin_flush(ocf_pipeline_t pipeline, void *priv,
 		OCF_PL_FINISH_RET(pipeline, -OCF_ERR_FLUSH_IN_PROGRESS);
 	context->flags.lock = true;
 
-	env_refcnt_freeze(&cache->refcnt.dirty);
+	if (context->op == flush_core || context->op == purge_core)
+		context->dirty_refcnt = &context->core->dirty_refcnt;
+	else
+		context->dirty_refcnt = &cache->refcnt.dirty;
+
+	env_refcnt_freeze(context->dirty_refcnt);
 	context->flags.dirty_freeze = true;
 
 	ocf_pipeline_continue_on_zero_refcnt(context->pipeline,
-			&cache->refcnt.dirty);
+			context->dirty_refcnt);
 }
 
 static void _ocf_mngt_begin_cache_lines_invalidate(ocf_pipeline_t pipeline,
@@ -606,7 +613,7 @@ static void _ocf_mngt_flush_finish(ocf_pipeline_t pipeline, void *priv,
 		env_refcnt_unfreeze(&cache->refcnt.metadata);
 
 	if (context->flags.dirty_freeze)
-		env_refcnt_unfreeze(&cache->refcnt.dirty);
+		env_refcnt_unfreeze(context->dirty_refcnt);
 
 	if (context->flags.lock)
 		env_mutex_unlock(&cache->flush_mutex);

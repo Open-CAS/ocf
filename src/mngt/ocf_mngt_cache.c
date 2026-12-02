@@ -427,8 +427,10 @@ static void _ocf_mngt_deinit_added_cores(
 		ocf_core_seq_cutoff_deinit(core);
 		ocf_core_seq_detect_deinit(core);
 
-		if (core->counters)
+		if (core->counters) {
+			env_refcnt_deinit(&core->dirty_refcnt);
 			env_refcnt_deinit(&core->refcnt);
+		}
 		env_free(core->counters);
 		core->counters = NULL;
 		core->added = false;
@@ -515,6 +517,15 @@ static void _ocf_mngt_load_add_cores(ocf_pipeline_t pipeline,
 
 		ret = env_refcnt_init(&core->refcnt, "core", sizeof("core"));
 		if (ret) {
+			env_free(core->counters);
+			core->counters = NULL;
+			goto err;
+		}
+
+		ret = env_refcnt_init(&core->dirty_refcnt, "core_dirty",
+				sizeof("core_dirty"));
+		if (ret) {
+			env_refcnt_deinit(&core->refcnt);
 			env_free(core->counters);
 			core->counters = NULL;
 			goto err;

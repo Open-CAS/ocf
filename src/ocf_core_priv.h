@@ -53,6 +53,8 @@ struct ocf_core {
 
 	struct env_refcnt refcnt;
 
+	struct env_refcnt dirty_refcnt;
+
 	void *priv;
 };
 
