@@ -772,11 +772,12 @@ bool ocf_mngt_core_is_dirty(ocf_core_t core);
 bool ocf_mngt_cache_is_dirty(ocf_cache_t cache);
 
 /**
- * @brief Enable or disable new dirty data in cache
+ * @brief Disable new dirty data in cache
  *
- * When disabled, all new write requests are handled as if cache were in
- * pass-through mode with respect to dirty data - no new dirty cachelines
- * are introduced. Existing dirty data is not affected.
+ * When set, all new write requests are handled as if cache were in
+ * write-through mode - no new dirty cachelines are introduced, and writes
+ * to any existing dirty lines make them clean. It does not flush the cache
+ * and requests started before may still produce dirty data.
  *
  * @param[in] cache Cache handle
  * @param[in] no_dirty true to prevent new dirty data, false to allow it
