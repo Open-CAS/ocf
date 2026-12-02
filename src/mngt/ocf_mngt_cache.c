@@ -530,6 +530,7 @@ static void _ocf_mngt_load_add_cores(ocf_pipeline_t pipeline,
 			core->counters = NULL;
 			goto err;
 		}
+		core->no_dirty = false;
 
 		ret = ocf_core_seq_detect_init(core);
 		if (ret < 0)

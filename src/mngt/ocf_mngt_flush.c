@@ -191,6 +191,21 @@ void ocf_mngt_cache_set_no_dirty(ocf_cache_t cache, bool no_dirty)
 		env_refcnt_unfreeze(&cache->refcnt.dirty);
 }
 
+void ocf_mngt_core_set_no_dirty(ocf_core_t core, bool no_dirty)
+{
+	OCF_CHECK_NULL(core);
+
+	if (no_dirty == core->no_dirty)
+		return;
+
+	core->no_dirty = no_dirty;
+
+	if (no_dirty)
+		env_refcnt_freeze(&core->dirty_refcnt);
+	else
+		env_refcnt_unfreeze(&core->dirty_refcnt);
+}
+
 /************************FLUSH CORE CODE**************************************/
 
 #define OCF_MNG_FLUSH_MIN (4*MiB / ocf_line_size(cache))

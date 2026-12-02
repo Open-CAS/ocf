@@ -514,6 +514,7 @@ static void ocf_mngt_cache_add_core_insert(ocf_pipeline_t pipeline,
 		core->counters = NULL;
 		OCF_PL_FINISH_RET(context->pipeline, result);
 	}
+	core->no_dirty = false;
 
 	context->flags.counters_allocated = true;
 
