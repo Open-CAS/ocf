@@ -222,6 +222,9 @@ class Core:
     def reset_stats(self):
         lib.ocf_core_stats_initialize(self.handle)
 
+    def set_no_dirty(self, no_dirty: bool):
+        self.cache.owner.lib.ocf_mngt_core_set_no_dirty(self.handle, no_dirty)
+
 
 lib = OcfLib.getInstance()
 lib.ocf_core_get_uuid_wrapper.restype = POINTER(Uuid)
@@ -248,3 +251,5 @@ lib.ocf_mngt_core_flush.argtypes = [c_void_p, c_void_p, c_void_p]
 lib.ocf_mngt_core_flush.restype = c_void_p
 lib.ocf_mngt_cache_detach_core.argtypes = [c_void_p, c_void_p, c_void_p]
 lib.ocf_mngt_cache_detach_core.restype = c_void_p
+lib.ocf_mngt_core_set_no_dirty.argtypes = [c_void_p, c_bool]
+lib.ocf_mngt_core_set_no_dirty.restype = None

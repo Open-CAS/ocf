@@ -179,6 +179,7 @@ static inline void dec_counter_if_req_was_dirty(struct ocf_request *req)
 
 	req->dirty = 0;
 	env_refcnt_dec(&req->cache->refcnt.dirty);
+	env_refcnt_dec(&req->core->dirty_refcnt);
 }
 
 static inline int ocf_core_validate_io(ocf_io_t io)

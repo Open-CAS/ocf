@@ -151,6 +151,7 @@ static void _ocf_mngt_cache_add_core_handle_error(
 		core->added = false;
 		core->opened = false;
 
+		env_refcnt_deinit(&core->dirty_refcnt);
 		env_refcnt_deinit(&core->refcnt);
 		env_free(core->counters);
 		core->counters = NULL;
@@ -504,6 +505,16 @@ static void ocf_mngt_cache_add_core_insert(ocf_pipeline_t pipeline,
 		core->counters = NULL;
 		OCF_PL_FINISH_RET(context->pipeline, result);
 	}
+
+	result = env_refcnt_init(&core->dirty_refcnt, "core_dirty",
+			sizeof("core_dirty"));
+	if (result) {
+		env_refcnt_deinit(&core->refcnt);
+		env_free(core->counters);
+		core->counters = NULL;
+		OCF_PL_FINISH_RET(context->pipeline, result);
+	}
+	core->no_dirty = false;
 
 	context->flags.counters_allocated = true;
 

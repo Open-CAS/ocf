@@ -421,8 +421,16 @@ void ocf_req_put(struct ocf_request *req)
 
 int ocf_req_set_dirty(struct ocf_request *req)
 {
-	req->dirty = !!env_refcnt_inc(&req->cache->refcnt.dirty);
-	return req->dirty ? 0 : -OCF_ERR_AGAIN;
+	if (!env_refcnt_inc(&req->core->dirty_refcnt))
+		return -OCF_ERR_AGAIN;
+
+	if (!env_refcnt_inc(&req->cache->refcnt.dirty)) {
+		env_refcnt_dec(&req->core->dirty_refcnt);
+		return -OCF_ERR_AGAIN;
+	}
+
+	req->dirty = 1;
+	return 0;
 }
 
 void ocf_req_clear_info(struct ocf_request *req)
