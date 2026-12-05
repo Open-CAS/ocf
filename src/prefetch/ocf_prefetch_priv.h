@@ -35,7 +35,17 @@ struct ocf_pf_range {
 
 static inline bool ocf_part_is_prefetch(ocf_part_id_t part_id)
 {
-	return part_id == OCF_IO_CLASS_PREFETCH;
+	return part_id == OCF_IO_CLASS_PREFETCH_READAHEAD;
+}
+
+static inline ocf_part_id_t ocf_pf_id_to_part(ocf_pf_id_t pf_id)
+{
+	return OCF_IO_CLASS_PREFETCH_FIRST + pf_id;
+}
+
+static inline ocf_pf_id_t ocf_pf_part_to_id(ocf_part_id_t part_id)
+{
+	return part_id - OCF_IO_CLASS_PREFETCH_FIRST;
 }
 
 void ocf_prefetch(struct ocf_request *req);

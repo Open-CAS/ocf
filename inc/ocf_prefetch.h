@@ -46,6 +46,13 @@ _Static_assert(OCF_BITWIDTH(ocf_pf_mask_t) >= ocf_pf_num,
 	       "Not enough bits in ocf_pf_mask_t to store "
 	       "all the values of ocf_pf_id_t enum");
 
+/* Make sure every policy has its own IO class.
+ * Adding a policy without widening the block makes the
+ * new policy write outside of cache->user_parts[] array.
+ */
+_Static_assert(OCF_USER_IO_CLASS_MAX - OCF_IO_CLASS_PREFETCH_FIRST == ocf_pf_num,
+	       "Every prefetch policy needs an IO class of its own");
+
 #define OCF_PF_MASK_DEFAULT 0
 
 #endif /* __OCF_PREFETCH_H__ */
