@@ -374,10 +374,29 @@ typedef enum {
 /**
  * @name OCF IO class definitions
  */
+
+/** Unclassified IO class ID */
+#define OCF_IO_CLASS_UNCLASSIFIED 0
+/** Unclassified IO class name */
+#define OCF_IO_CLASS_UNCLASSIFIED_NAME "unclassified"
+
+/** Readahead prefetcher IO class ID */
+#define OCF_IO_CLASS_PREFETCH_READAHEAD 33
+/** Readahead prefetcher IO class name */
+#define OCF_IO_CLASS_PREFETCH_READAHEAD_NAME "prefetch-readahead"
+
+/** Region prefetcher IO class ID */
+#define OCF_IO_CLASS_PREFETCH_REGION 34
+/** Region prefetcher IO class name */
+#define OCF_IO_CLASS_PREFETCH_REGION_NAME "prefetch-region"
+
+/** Start of the prefetcher IO classes */
+#define OCF_IO_CLASS_PREFETCH_FIRST OCF_IO_CLASS_PREFETCH_READAHEAD
+
 /**
  * Maximum numbers of IO classes per cache instance
  */
-#define OCF_USER_IO_CLASS_MAX 34
+#define OCF_USER_IO_CLASS_MAX 35
 /**
  * Minimum value of a valid IO class ID
  */
@@ -390,15 +409,6 @@ typedef enum {
  * Invalid value of IO class id
  */
 #define OCF_IO_CLASS_INVALID OCF_USER_IO_CLASS_MAX
-
-/** Unclassified IO class ID */
-#define OCF_IO_CLASS_UNCLASSIFIED 0
-/** Unclassified IO class name */
-#define OCF_IO_CLASS_UNCLASSIFIED_NAME "unclassified"
-/** Prefetch IO class ID */
-#define OCF_IO_CLASS_PREFETCH 33
-/** Prefetch IO class name */
-#define OCF_IO_CLASS_PREFETCH_NAME "prefetch"
 
 /** Maximum size of the IO class name */
 #define OCF_IO_CLASS_NAME_MAX 1024

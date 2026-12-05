@@ -10,6 +10,7 @@
 #include "../ocf_request.h"
 #include "../metadata/metadata.h"
 #include "../engine/cache_engine.h"
+#include "../prefetch/ocf_prefetch_priv.h"
 #include "../ocf_lru.h"
 #include "utils_user_part.h"
 
@@ -176,6 +177,11 @@ void ocf_user_part_move(struct ocf_request *req)
 			 * no need to change partition
 			 */
 			continue;
+		}
+
+		if (ocf_part_is_prefetch(id_old)) {
+			/* Request claimed a prefetched line. */
+			ocf_prefetch_account_claim(req, id_old, i, entry->status);
 		}
 
 		_ocf_user_part_move_line(cache, req->core, line,

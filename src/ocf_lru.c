@@ -21,6 +21,7 @@
 #include "ocf_request.h"
 #include "engine/engine_common.h"
 #include "utils/utils_user_part.h"
+#include "prefetch/ocf_prefetch_priv.h"
 
 #define OCF_LRU_MAX_LRU_ELEMENT_IDX 256
 
@@ -566,6 +567,9 @@ static inline ocf_cache_line_t lru_req_next_cline(struct ocf_request *req,
 	*core_line = t_core_line;
 	part = &cache->user_parts[*src_part_id].part;
 
+	ocf_prefetch_account_victim(cache, ocf_cache_get_core(cache, t_core_id),
+			*src_part_id, dst_part->id);
+
 	if (dst_part->id != *src_part_id) {
 		ocf_lru_repart_locked(cache, cline, part, dst_part);
 	} else {
@@ -618,6 +622,10 @@ static inline ocf_cache_line_t lru_iter_eviction_next(struct ocf_lru_iter *iter,
 		}
 
 		if (cline != end_marker) {
+			ocf_prefetch_account_victim(cache,
+					ocf_cache_get_core(cache, *core_id),
+					part->id, dst_part->id);
+
 			if (dst_part != part) {
 				ocf_lru_repart_locked(cache, cline, part,
 						dst_part);

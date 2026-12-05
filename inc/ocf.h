@@ -28,6 +28,7 @@
 #include "cleaning/acp.h"
 #include "promotion/nhit.h"
 #include "prefetch/readahead.h"
+#include "prefetch/region.h"
 #include "ocf_metadata.h"
 #include "ocf_io_class.h"
 #include "ocf_stats.h"
