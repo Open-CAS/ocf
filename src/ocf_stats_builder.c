@@ -240,34 +240,66 @@ static void _fill_blocks_part(struct ocf_stats_blocks *blocks,
 }
 
 static void __fill_prefetch(struct ocf_stats_prefetch *prefetch,
-		const struct ocf_stats_block *pf_blocks)
+		const struct ocf_stats_block *pf_blocks, const uint64_t *pf_claimed,
+		uint64_t evicted, uint64_t displaced, uint64_t demand_rd, uint64_t demand_wr)
 {
-	uint64_t written = 0;
+	uint64_t rd, wr, total_rd, total_wr;
+	uint64_t used, predicted, clmd, accounted, outstanding;
+	uint64_t pf_rd = 0, pf_wr = 0, claimed = 0;
 	ocf_pf_id_t pf_id;
-
-	for_each_pf(pf_id)
-		written += _bytes4k(pf_blocks[pf_id].write);
+	ocf_pf_claim_t pf_claim;
 
 	for_each_pf(pf_id) {
-		_set(&prefetch->core_rd[pf_id],
-				_bytes4k(pf_blocks[pf_id].read),
-				written);
-		_set(&prefetch->cache_wr[pf_id],
-				_bytes4k(pf_blocks[pf_id].write),
-				written);
+		pf_rd += _bytes4k(pf_blocks[pf_id].read);
+		pf_wr += _bytes4k(pf_blocks[pf_id].write);
 	}
+	total_rd = pf_rd + demand_rd;
+	total_wr = pf_wr + demand_wr;
+
+	for_each_pf(pf_id) {
+		rd = _bytes4k(pf_blocks[pf_id].read);
+		wr = _bytes4k(pf_blocks[pf_id].write);
+		_set(&prefetch->core_rd[pf_id], rd, total_rd);
+		_set(&prefetch->cache_wr[pf_id], wr, total_wr);
+	}
+
+	for_each_pf_claim(pf_claim) {
+		clmd = _bytes4k(pf_claimed[pf_claim]);
+		claimed += clmd;
+		_set(&prefetch->claimed[pf_claim], clmd, pf_wr);
+	}
+
+	_set(&prefetch->evicted, evicted, pf_wr);
+
+	accounted = claimed + evicted;
+	outstanding = pf_wr > accounted ? pf_wr - accounted : 0;
+	_set(&prefetch->outstanding, outstanding, pf_wr);
+
+	_set(&prefetch->displaced, displaced, pf_wr);
+
+	used = prefetch->claimed[ocf_pf_claim_cache_read].value;
+	predicted = used + prefetch->claimed[ocf_pf_claim_pass_through].value +
+			prefetch->claimed[ocf_pf_claim_partial_miss].value;
+	_set(&prefetch->used_coverage, used, used + demand_rd);
+	_set(&prefetch->predicted_coverage, predicted, used + demand_rd);
+
+	_set(&prefetch->amplification, pf_rd, demand_rd);
 }
 
 static void _fill_prefetch(struct ocf_stats_prefetch *prefetch,
 		const struct ocf_stats_core *s)
 {
-	__fill_prefetch(prefetch, s->prefetch_blocks);
+	__fill_prefetch(prefetch, s->prefetch_blocks, s->prefetch_claimed,
+			_bytes4k(s->prefetch_evicted), _bytes4k(s->prefetch_displaced),
+			_bytes4k(s->core_volume.read), _bytes4k(s->cache_volume.write));
 }
 
 static void _fill_prefetch_part(struct ocf_stats_prefetch *prefetch,
 		const struct ocf_stats_io_class *s)
 {
-	__fill_prefetch(prefetch, s->prefetch_blocks);
+	__fill_prefetch(prefetch, s->prefetch_blocks, s->prefetch_claimed,
+			_bytes4k(s->prefetch_evicted), _bytes4k(s->prefetch_displaced),
+			_bytes4k(s->core_blocks.read), _bytes4k(s->cache_blocks.write));
 }
 
 static void _fill_errors(struct ocf_stats_errors *errors,
@@ -325,6 +357,7 @@ static int _accumulate_io_class_stats(ocf_core_t core, ocf_part_id_t part_id,
 	int result;
 	struct ocf_stats_io_class stats;
 	ocf_pf_id_t pf_id;
+	ocf_pf_claim_t pf_claim;
 
 	result = ocf_core_io_class_get_stats(core, part_id, &stats);
 	if (result)
@@ -349,6 +382,10 @@ static int _accumulate_io_class_stats(ocf_core_t core, ocf_part_id_t part_id,
 		_accumulate_block(&total->prefetch_blocks[pf_id],
 				&stats.prefetch_blocks[pf_id]);
 	}
+	for_each_pf_claim(pf_claim)
+		total->prefetch_claimed[pf_claim] += stats.prefetch_claimed[pf_claim];
+	total->prefetch_evicted += stats.prefetch_evicted;
+	total->prefetch_displaced += stats.prefetch_displaced;
 
 	/* Cleaner section */
 	_accumulate_reqs(&total->cleaner_reqs, &stats.cleaner_reqs);
@@ -544,6 +581,7 @@ static int _accumulate_stats(ocf_core_t core, struct ocf_stats_core *total)
 	struct ocf_stats_core stats;
 	int result;
 	ocf_pf_id_t pf_id;
+	ocf_pf_claim_t pf_claim;
 
 	result = ocf_core_get_stats(core, &stats);
 	if (result)
@@ -566,6 +604,10 @@ static int _accumulate_stats(ocf_core_t core, struct ocf_stats_core *total)
 		_accumulate_block(&total->prefetch_blocks[pf_id],
 				&stats.prefetch_blocks[pf_id]);
 	}
+	for_each_pf_claim(pf_claim)
+		total->prefetch_claimed[pf_claim] += stats.prefetch_claimed[pf_claim];
+	total->prefetch_evicted += stats.prefetch_evicted;
+	total->prefetch_displaced += stats.prefetch_displaced;
 
 	_accumulate_reqs(&total->cleaner_reqs, &stats.cleaner_reqs);
 	_accumulate_block(&total->cleaner_blocks, &stats.cleaner_blocks);

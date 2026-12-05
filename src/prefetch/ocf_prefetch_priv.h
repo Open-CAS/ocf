@@ -21,6 +21,9 @@
 #define for_each_pf(pf_id) \
 	for (pf_id = 0; pf_id < ocf_pf_num; pf_id++)
 
+#define for_each_pf_claim(claim) \
+	for (claim = 0; claim < ocf_pf_claim_num; claim++)
+
 #define for_each_pf_mask(pf_id, pf_mask) \
 	for_each_pf(pf_id) \
 		if (OCF_PF_ID_ENABLED(pf_id, pf_mask))
@@ -30,12 +33,21 @@ struct ocf_pf_range {
 	uint32_t core_line_count;
 };
 
+static inline bool ocf_part_is_prefetch(ocf_part_id_t part_id)
+{
+	return part_id == OCF_IO_CLASS_PREFETCH;
+}
+
 void ocf_prefetch(struct ocf_request *req);
 void ocf_prefetch_setup(ocf_cache_t cache);
 void ocf_prefetch_init(ocf_cache_t cache, ocf_core_t core);
 void ocf_prefetch_deinit(ocf_cache_t cache, ocf_core_t core);
 void ocf_prefetch_init_one(ocf_core_t core, ocf_pf_id_t pf_id);
 void ocf_prefetch_deinit_one(ocf_core_t core, ocf_pf_id_t pf_id);
+void ocf_prefetch_account_claim(struct ocf_request *req,
+		ocf_part_id_t part_id, uint16_t status);
+void ocf_prefetch_account_victim(ocf_cache_t cache, ocf_core_t core,
+		ocf_part_id_t src_part_id, ocf_part_id_t dst_part_id);
 int ocf_prefetch_set_param(ocf_cache_t cache, ocf_pf_id_t pf_id,
 		uint32_t param_id, uint32_t param_value);
 int ocf_prefetch_get_param(ocf_cache_t cache, ocf_pf_id_t pf_id,

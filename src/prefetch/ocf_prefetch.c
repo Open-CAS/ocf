@@ -126,6 +126,44 @@ static void ocf_prefetch_range(struct ocf_request *req, ocf_pf_id_t pf_id,
 	}
 }
 
+static ocf_pf_claim_t ocf_prefetch_claim_type(struct ocf_request *req,
+		uint16_t status)
+{
+	if (req->rw != OCF_READ)
+		return ocf_pf_claim_write;
+
+	if (req->cache_mode == ocf_req_cache_mode_pt)
+		return ocf_pf_claim_pass_through;
+
+	if (status != LOOKUP_HIT)
+		return ocf_pf_claim_unfilled;
+
+	if (!ocf_engine_is_hit(req))
+		return ocf_pf_claim_partial_miss;
+
+	return ocf_pf_claim_cache_read;
+}
+
+void ocf_prefetch_account_claim(struct ocf_request *req,
+		ocf_part_id_t part_id, uint16_t status)
+{
+	ocf_core_stats_prefetch_claim_update(req->core, part_id,
+			ocf_prefetch_claim_type(req, status),
+			ocf_line_size(req->cache));
+}
+
+void ocf_prefetch_account_victim(ocf_cache_t cache, ocf_core_t core,
+		ocf_part_id_t src_part_id, ocf_part_id_t dst_part_id)
+{
+	if (ocf_part_is_prefetch(src_part_id)) {
+		ocf_core_stats_prefetch_evicted_update(core, src_part_id,
+				ocf_line_size(cache));
+	} else if (ocf_part_is_prefetch(dst_part_id)) {
+		ocf_core_stats_prefetch_displaced_update(core, dst_part_id,
+				ocf_line_size(cache));
+	}
+}
+
 void ocf_prefetch_setup(ocf_cache_t cache)
 {
 	ocf_pf_id_t pf_id;

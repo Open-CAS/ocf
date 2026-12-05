@@ -18,6 +18,26 @@ typedef enum {
 	ocf_pf_num,
 } ocf_pf_id_t;
 
+/* What a demand request did with a prefetched cache line it claimed. A
+ * prefetched line leaves the prefetch IO class either because a request
+ * claimed it, in one of these ways, or because it was evicted unclaimed.
+ */
+typedef enum {
+	/** Read out of the cache: line was actually used */
+	ocf_pf_claim_cache_read = 0,
+	/** Pass-through read: the request reached the core regardless */
+	ocf_pf_claim_pass_through,
+	/** Partial read miss: the whole request was fetched from the core */
+	ocf_pf_claim_partial_miss,
+	/** Write hit: the prefetched bytes were overwritten, not read */
+	ocf_pf_claim_write,
+	/** Claimed before prefetch filled it: the line was mapped but those
+	 *  blocks were not valid yet - data fetched from the core anyway */
+	ocf_pf_claim_unfilled,
+
+	ocf_pf_claim_num,
+} ocf_pf_claim_t;
+
 typedef uint8_t ocf_pf_mask_t;
 
 /* The bitmask must fit all the values of ocf_pf_id_t */
