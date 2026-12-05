@@ -9,6 +9,7 @@
 #include "ocf/ocf.h"
 #include "ocf_env.h"
 #include "ocf_timer.h"
+#include "utils/utils_generator.h"
 
 struct flush_data;
 
@@ -80,8 +81,16 @@ struct ocf_checkpointer {
 	bool marking;
 	ocf_cache_line_t mark_bucket;
 
-	/* sweep: next bucket and the number of buckets swept so far */
+	/*
+	 * sweep: the hash table size and the span length it is set up for,
+	 * the order of the spans, the next bucket and the end of its span, the
+	 * number of buckets swept so far
+	 */
+	uint32_t buckets;
+	uint32_t span;
+	struct ocf_generator_bisect_state span_order;
 	ocf_cache_line_t bucket;
+	ocf_cache_line_t span_end;
 	uint64_t pos;
 
 	/* portion in flight */

@@ -1023,6 +1023,36 @@ int ocf_mngt_cache_set_checkpoint_target(ocf_cache_t cache, uint32_t target);
 int ocf_mngt_cache_get_checkpoint_target(ocf_cache_t cache, uint32_t *target);
 
 /**
+ * @brief Set the checkpoint order of a cache
+ *
+ * The order the flush of a core checkpoint goes through the core address
+ * space in. Applies from the next step of the flush.
+ *
+ * @attention This changes only runtime state. To make changes persistent
+ *            use function ocf_mngt_cache_save().
+ *
+ * @param[in] cache Cache handle
+ * @param[in] order Checkpoint order
+ *
+ * @retval 0 Order set successfully
+ * @retval Non-zero Error occurred and order has not been set
+ */
+int ocf_mngt_cache_set_checkpoint_order(ocf_cache_t cache,
+		ocf_checkpoint_order order);
+
+/**
+ * @brief Get the checkpoint order of a cache
+ *
+ * @param[in] cache Cache handle
+ * @param[out] order Checkpoint order
+ *
+ * @retval 0 Order retrieved successfully
+ * @retval Non-zero Error occurred and order has not been retrieved
+ */
+int ocf_mngt_cache_get_checkpoint_order(ocf_cache_t cache,
+		ocf_checkpoint_order *order);
+
+/**
  * @brief Completion callback of switch cleaning policy operation
  *
  * @param[in] priv Callback context

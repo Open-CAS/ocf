@@ -35,6 +35,7 @@ from .shared import (
     OcfCompletion,
     SeqCutOffPolicy,
     DirtyLimitPolicy,
+    CheckpointOrder,
 )
 from ..utils import Size, struct_to_dict, range_inclusive
 from .core import Core
@@ -436,6 +437,30 @@ class Cache:
             raise OcfError("Error getting checkpoint target", status)
 
         return target.value
+
+    def set_checkpoint_order(self, order: CheckpointOrder):
+        self.write_lock()
+
+        status = self.owner.lib.ocf_mngt_cache_set_checkpoint_order(self.cache_handle, order)
+
+        self.write_unlock()
+        if status:
+            raise OcfError("Error setting checkpoint order", status)
+
+    def get_checkpoint_order(self):
+        order = c_uint32()
+
+        self.read_lock()
+
+        status = self.owner.lib.ocf_mngt_cache_get_checkpoint_order(
+            self.cache_handle, byref(order)
+        )
+
+        self.read_unlock()
+        if status:
+            raise OcfError("Error getting checkpoint order", status)
+
+        return CheckpointOrder(order.value)
 
     def get_dirty_limit_policy(self):
         policy = c_uint32()
@@ -1384,6 +1409,10 @@ lib.ocf_mngt_cache_set_checkpoint_target.argtypes = [c_void_p, c_uint32]
 lib.ocf_mngt_cache_set_checkpoint_target.restype = c_int
 lib.ocf_mngt_cache_get_checkpoint_target.argtypes = [c_void_p, POINTER(c_uint32)]
 lib.ocf_mngt_cache_get_checkpoint_target.restype = c_int
+lib.ocf_mngt_cache_set_checkpoint_order.argtypes = [c_void_p, c_uint32]
+lib.ocf_mngt_cache_set_checkpoint_order.restype = c_int
+lib.ocf_mngt_cache_get_checkpoint_order.argtypes = [c_void_p, POINTER(c_uint32)]
+lib.ocf_mngt_cache_get_checkpoint_order.restype = c_int
 lib.ocf_mngt_core_set_seq_cutoff_policy_all.restype = c_int
 lib.ocf_mngt_core_set_seq_cutoff_threshold_all.argtypes = [c_void_p, c_uint32]
 lib.ocf_mngt_core_set_seq_cutoff_threshold_all.restype = c_int

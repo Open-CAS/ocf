@@ -293,6 +293,26 @@ typedef enum {
 } ocf_dirty_limit_policy;
 
 /**
+ * Orders of the core checkpoint flush in the core address space
+ */
+typedef enum {
+	ocf_checkpoint_order_sequential = 0,
+		/*!< In the order of the core address space */
+
+	ocf_checkpoint_order_spread,
+		/*!<
+		 * In spans of consecutive core lines, each in a distant part
+		 * of the core address space from the previous one
+		 */
+
+	ocf_checkpoint_order_max,
+		/*!< Stopper of checkpoint order enumerator */
+
+	ocf_checkpoint_order_default = ocf_checkpoint_order_sequential,
+		/*!< Default checkpoint order */
+} ocf_checkpoint_order;
+
+/**
  * OCF supported promotion policy types
  */
 typedef enum {

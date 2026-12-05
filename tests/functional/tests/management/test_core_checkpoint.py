@@ -18,8 +18,8 @@ from pyocf.types.cache import Cache, CacheMode, CleaningPolicy
 from pyocf.types.core import Core
 from pyocf.types.data import Data
 from pyocf.types.io import IoDir
-from pyocf.types.shared import CacheLineSize, OcfError, OcfErrorCode
-from pyocf.types.volume import RamVolume, ErrorDevice
+from pyocf.types.shared import CacheLineSize, CheckpointOrder, OcfError, OcfErrorCode
+from pyocf.types.volume import RamVolume, ErrorDevice, TraceDevice
 from pyocf.types.volume_core import CoreVolume
 from pyocf.utils import Size as S
 
@@ -251,6 +251,90 @@ def test_checkpoint_target_persistent(pyocf_ctx):
 
     cache = Cache.load_from_device(cache_device, open_cores=False)
     assert cache.get_checkpoint_target() == 42
+
+
+def test_checkpoint_order_range(pyocf_ctx):
+    """The checkpoint order defaults to sequential and is set to a known one."""
+    cache, queue, cores = start()
+    assert cache.get_checkpoint_order() == CheckpointOrder.SEQUENTIAL
+
+    with pytest.raises(OcfError):
+        cache.set_checkpoint_order(len(CheckpointOrder))
+    assert cache.get_checkpoint_order() == CheckpointOrder.SEQUENTIAL
+
+    for order in CheckpointOrder:
+        cache.set_checkpoint_order(order)
+        assert cache.get_checkpoint_order() == order
+
+
+def test_checkpoint_order_persistent(pyocf_ctx):
+    """The checkpoint order is restored from the cache metadata on load."""
+    cache_device = RamVolume(S.from_MiB(200))
+    cache = Cache.start_on_device(cache_device, cache_mode=CacheMode.WB)
+    cache.set_checkpoint_order(CheckpointOrder.SPREAD)
+    cache.stop()
+
+    cache = Cache.load_from_device(cache_device, open_cores=False)
+    assert cache.get_checkpoint_order() == CheckpointOrder.SPREAD
+
+
+@pytest.mark.parametrize("order", [CheckpointOrder.SEQUENTIAL, CheckpointOrder.SPREAD])
+def test_checkpoint_order(pyocf_ctx, order):
+    """The sequential flush writes the core in the order of its addresses, the
+    spread one in separate spans of 64 KiB."""
+    reset_time()
+    pyocf_ctx.register_volume_type(TraceDevice)
+    writes = []
+
+    def trace(vol, io_type, rw, addr, nbytes, flags):
+        if io_type == TraceDevice.IoType.Data and rw == IoDir.WRITE:
+            writes.append((addr, nbytes))
+        return True
+
+    cache, queue, [(core, device, vol)] = start(
+        core_device=TraceDevice(RamVolume(S.from_MiB(100)), trace_fcn=trace)
+    )
+    cache.set_checkpoint_order(order)
+    line = int(CacheLineSize.LINE_4KiB)
+    written = fill(vol, queue, line, 0, S.from_MiB(20).B)
+
+    checkpoint = core.checkpoint(100)
+    run_until(cache, checkpoint.done.is_set)
+
+    assert checkpoint.error == 0
+    assert dirty_lines(core) == 0
+    assert on_core(device.vol, written, line)
+
+    spans = []
+    for addr, nbytes in writes:
+        if spans and spans[-1][1] == addr:
+            spans[-1][1] += nbytes
+        else:
+            spans.append([addr, addr + nbytes])
+
+    if order == CheckpointOrder.SEQUENTIAL:
+        assert spans == [[0, S.from_MiB(20).B]]
+    else:
+        assert all(end - start == S.from_KiB(64).B for start, end in spans)
+
+
+def test_checkpoint_order_changed(pyocf_ctx):
+    """A checkpoint goes on in the new order when it is changed meanwhile, and
+    completes once all of its data is flushed."""
+    reset_time()
+    cache, queue, [(core, device, vol)] = start()
+    line = int(CacheLineSize.LINE_4KiB)
+    written = fill(vol, queue, line, 0, S.from_MiB(20).B)
+    marked = dirty_lines(core)
+
+    checkpoint = core.checkpoint(100)
+    run_until(cache, lambda: dirty_lines(core) < marked / 2)
+    cache.set_checkpoint_order(CheckpointOrder.SPREAD)
+    run_until(cache, checkpoint.done.is_set)
+
+    assert checkpoint.error == 0
+    assert dirty_lines(core) == 0
+    assert on_core(device, written, line)
 
 
 def test_checkpoint_cache_stopped_dirty(pyocf_ctx):

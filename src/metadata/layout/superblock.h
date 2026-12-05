@@ -86,6 +86,7 @@ struct ocf_superblock_config {
 	uint32_t max_dirty_lines;
 
 	uint32_t checkpoint_target;
+	ocf_checkpoint_order checkpoint_order;
 
 	bool cleaner_disabled;
 	ocf_cleaning_t cleaning_policy_type;
