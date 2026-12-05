@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
+import os
 import random
 
 import pytest
@@ -14,7 +15,7 @@ from pyocf.types.core import Core
 from pyocf.types.volume import RamVolume, TraceDevice, Volume
 from pyocf.types.volume_core import CoreVolume
 from pyocf.types.data import Data
-from pyocf.types.io import IoDir
+from pyocf.types.io import IoDir, Sync
 from pyocf.types.shared import CacheLineSize
 from pyocf.rio import Rio, ReadWrite
 
@@ -187,12 +188,10 @@ def test_flush_interleaved_cores(pyocf_ctx):
 @pytest.mark.parametrize("cls", CacheLineSize)
 def test_flush_contiguous_dirty_data_in_runs(pyocf_ctx, cls):
     """
-    Contiguous dirty data is written to the core in runs of consecutive addresses, even if
-    its cache lines are in a different order: the flush sweeps the hash table, where
-    consecutive core lines are in consecutive buckets. A portion of buckets holds one range
-    of core addresses per wrap of the core around the hash table (a quarter of the cache
-    lines), so the writes are ascending runs, not one ascending sequence. Sparse dirty
-    data elsewhere is flushed too.
+    Contiguous dirty data is written to the core in large writes of consecutive lines, even
+    if its cache lines are in a different order: the flush sweeps the hash table, where
+    consecutive core lines are in consecutive buckets, and the cleaner merges the adjacent
+    lines of a request into one write. Sparse dirty data elsewhere is flushed too.
     """
     pyocf_ctx.register_volume_type(TraceDevice)
     cache = Cache.start_on_device(
@@ -206,7 +205,7 @@ def test_flush_contiguous_dirty_data_in_runs(pyocf_ctx, cls):
 
     def trace(vol, io_type, rw, addr, nbytes, flags):
         if flushing and io_type == TraceDevice.IoType.Data and rw == IoDir.WRITE:
-            writes.append(addr)
+            writes.append((addr, nbytes))
         return True
 
     core_device = TraceDevice(RamVolume(S.from_MiB(300)), trace_fcn=trace)
@@ -235,11 +234,74 @@ def test_flush_contiguous_dirty_data_in_runs(pyocf_ctx, cls):
     flushing = False
 
     assert dirty_bytes(cache.get_stats()) == S.from_MiB(0)
-    dense_writes = [addr for addr in writes if addr < S.from_MiB(100).B]
-    assert sorted(dense_writes) == list(range(0, S.from_MiB(60).B, line)), "every dense line written once"
-    adjacent = sum(1 for a, b in zip(dense_writes, dense_writes[1:]) if b == a + line)
-    assert adjacent >= 0.9 * (len(dense_writes) - 1), "contiguous data written in runs"
-    assert sorted(addr for addr in writes if addr >= S.from_MiB(200).B) == sorted(sparse)
+    lines_written = [addr + i for addr, nbytes in writes for i in range(0, nbytes, line)]
+    dense_lines = [addr for addr in lines_written if addr < S.from_MiB(100).B]
+    assert sorted(dense_lines) == list(range(0, S.from_MiB(60).B, line)), "every dense line written once"
+    dense_writes = [addr for addr, _ in writes if addr < S.from_MiB(100).B]
+    assert len(dense_writes) <= 0.1 * len(dense_lines), "contiguous data written in large writes"
+    assert sorted(addr for addr in lines_written if addr >= S.from_MiB(200).B) == sorted(sparse)
     core_bytes = core_device.vol.get_bytes()
     assert all(core_bytes[addr : addr + line] == content for addr, content in written.items())
 
+
+def test_flush_merges_contiguous_lines(pyocf_ctx):
+    """
+    Flush writes contiguous dirty ranges of adjacent cache lines to the core
+    in one I/O, and dirty ranges with a gap between them in separate I/Os
+    """
+    core_writes = []
+    tracing = False
+
+    def trace_core_writes(vol, io_type, rw, addr, nbytes, flags):
+        if tracing and io_type == TraceDevice.IoType.Data and rw == IoDir.WRITE:
+            core_writes.append((addr, nbytes))
+        return True
+
+    pyocf_ctx.register_volume_type(TraceDevice)
+
+    core_ram = RamVolume(S.from_MiB(100))
+    cache = Cache.start_on_device(
+        RamVolume(S.from_MiB(50)),
+        cache_mode=CacheMode.WB,
+        cache_line_size=CacheLineSize.LINE_8KiB,
+        metadata_volatile=True,
+    )
+    core = Core.using_device(TraceDevice(core_ram, trace_fcn=trace_core_writes))
+    cache.add_core(core)
+    cache.set_cleaning_policy(CleaningPolicy.NOP)
+
+    vol = CoreVolume(core)
+    queue = cache.get_default_queue()
+
+    ranges = [
+        # 32 adjacent full lines
+        (0, int(S.from_KiB(256))),
+        # The second half of a line and the next full line
+        (int(S.from_MiB(2) + S.from_KiB(4)), int(S.from_KiB(12))),
+        # A full line and the first half of the next one
+        (int(S.from_MiB(3)), int(S.from_KiB(12))),
+    ]
+    # Every other line
+    ranges += [(int(S.from_MiB(1) + i * S.from_KiB(16)), int(S.from_KiB(8))) for i in range(8)]
+    contents = {}
+
+    vol.open()
+    for addr, size in ranges:
+        contents[addr] = os.urandom(size)
+        io = vol.new_io(queue, addr, size, IoDir.WRITE, 0, 0)
+        io.set_data(Data.from_bytes(contents[addr]))
+        completion = Sync(io).submit()
+        assert int(completion.results["err"]) == 0
+    vol.close()
+
+    tracing = True
+    cache.flush()
+    tracing = False
+
+    assert sorted(core_writes) == sorted(ranges)
+
+    core_bytes = core_ram.get_bytes()
+    for addr, size in ranges:
+        assert core_bytes[addr : addr + size] == contents[addr]
+
+    cache.stop()
