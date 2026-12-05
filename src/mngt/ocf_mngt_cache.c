@@ -201,6 +201,10 @@ static void __init_partitions(ocf_cache_t cache)
 			name = OCF_IO_CLASS_PREFETCH_READAHEAD_NAME;
 			valid = true;
 			break;
+		case OCF_IO_CLASS_PREFETCH_REGION:
+			name = OCF_IO_CLASS_PREFETCH_REGION_NAME;
+			valid = true;
+			break;
 		default:
 			/* Add other partitions to cache and make them dummy */
 			name = "Inactive";

@@ -35,7 +35,8 @@ struct ocf_pf_range {
 
 static inline bool ocf_part_is_prefetch(ocf_part_id_t part_id)
 {
-	return part_id == OCF_IO_CLASS_PREFETCH_READAHEAD;
+	return (part_id == OCF_IO_CLASS_PREFETCH_READAHEAD ||
+		part_id == OCF_IO_CLASS_PREFETCH_REGION);
 }
 
 static inline ocf_part_id_t ocf_pf_id_to_part(ocf_pf_id_t pf_id)

@@ -15,6 +15,7 @@
 typedef enum {
 	ocf_pf_none = -1,
 	ocf_pf_readahead = 0,
+	ocf_pf_region,
 	ocf_pf_num,
 } ocf_pf_id_t;
 

@@ -14,6 +14,7 @@
 #include "ocf_env.h"
 #include "ocf_prefetch_priv.h"
 #include "ocf_prefetch_readahead_priv.h"
+#include "ocf_prefetch_region_priv.h"
 
 struct ocf_pf_ops {
 	void (*setup)(ocf_cache_t cache);
@@ -34,6 +35,12 @@ static struct ocf_pf_ops ocf_pf_ops[ocf_pf_num] = {
 		.get_range = ocf_pf_readahead_get_range,
 		.set_param = ocf_pf_readahead_set_param,
 		.get_param = ocf_pf_readahead_get_param,
+	},
+	[ocf_pf_region] = {
+		.setup = ocf_pf_region_setup,
+		.get_range = ocf_pf_region_get_range,
+		.set_param = ocf_pf_region_set_param,
+		.get_param = ocf_pf_region_get_param,
 	},
 };
 
