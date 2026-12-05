@@ -188,6 +188,12 @@ class DirtyLimitPolicy(IntEnum):
     DEFAULT = NEVER
 
 
+class CheckpointOrder(IntEnum):
+    SEQUENTIAL = 0
+    SPREAD = 1
+    DEFAULT = SEQUENTIAL
+
+
 class CacheLines(S):
     def __init__(self, count: int, line_size: CacheLineSize):
         self.bytes = count * line_size

@@ -1667,6 +1667,7 @@ static void _ocf_mngt_cache_init(ocf_cache_t cache,
 	cache->conf_meta->dirty_limit_policy = ocf_dirty_limit_policy_default;
 	cache->conf_meta->max_dirty_lines = 0;
 	cache->conf_meta->checkpoint_target = OCF_CHECKPOINT_TARGET_DEFAULT;
+	cache->conf_meta->checkpoint_order = ocf_checkpoint_order_default;
 	cache->conf_meta->promotion_policy_type = params->metadata.promotion_policy;
 	cache->conf_meta->prefetch_mask = OCF_PF_MASK_DEFAULT;
 	ocf_prefetch_setup(cache);

@@ -13,6 +13,7 @@
 #include "ocf_request.h"
 #include "metadata/metadata.h"
 #include "utils/utils_cleaner.h"
+#include "utils/utils_generator.h"
 #include "concurrency/ocf_metadata_concurrency.h"
 
 #define OCF_CHECKPOINT_PORTION_MIN (4 * MiB / ocf_line_size(cache))
@@ -24,6 +25,9 @@
 /* The steps are to not occupy the mngt_queue for too long */
 #define OCF_CHECKPOINT_STEP_BUCKETS (1 << 20)
 #define OCF_CHECKPOINT_RESCHED_BUCKETS 131072
+
+/* Spans of consecutive core lines of the spread order */
+#define OCF_CHECKPOINT_SPAN_BYTES (64 * KiB)
 
 /* Time to the next step when the checkpoint cannot proceed */
 #define OCF_CHECKPOINT_RETRY_MS 1000
@@ -311,9 +315,24 @@ static void _ocf_checkpoint_sweep_init(ocf_core_t core)
 {
 	ocf_cache_t cache = ocf_core_get_cache(core);
 	struct ocf_core_checkpoint_state *state = &core->checkpoint;
+	uint32_t buckets = ocf_metadata_hash_entries(&cache->metadata);
 
-	state->buckets = ocf_metadata_hash_entries(&cache->metadata);
+	state->order = cache->conf_meta->checkpoint_order;
+	state->buckets = buckets;
+
+	switch (state->order) {
+	case ocf_checkpoint_order_spread:
+		state->span = OCF_MAX(OCF_CHECKPOINT_SPAN_BYTES /
+				ocf_line_size(cache), 1ULL);
+		break;
+	default:
+		state->span = buckets;
+	}
+
+	ENV_BUG_ON(ocf_generator_bisect_init(&state->span_order,
+			OCF_DIV_ROUND_UP(buckets, state->span), 0));
 	state->bucket = 0;
+	state->span_end = 0;
 	state->swept = 0;
 }
 
@@ -423,6 +442,15 @@ static int _ocf_checkpoint_mark_step(struct ocf_request *req)
 	return 0;
 }
 
+static void _ocf_checkpoint_next_span(ocf_core_t core)
+{
+	struct ocf_core_checkpoint_state *state = &core->checkpoint;
+
+	state->bucket = ocf_generator_bisect_next(&state->span_order) *
+			state->span;
+	state->span_end = OCF_MIN(state->bucket + state->span, state->buckets);
+}
+
 static void _ocf_checkpoint_collect(ocf_core_t core)
 {
 	ocf_cache_t cache = ocf_core_get_cache(core);
@@ -441,6 +469,9 @@ static void _ocf_checkpoint_collect(ocf_core_t core)
 
 	while (state->count < max && state->swept < state->buckets &&
 			scanned < OCF_CHECKPOINT_STEP_BUCKETS) {
+		if (state->bucket == state->span_end)
+			_ocf_checkpoint_next_span(core);
+
 		bucket_start = state->count;
 
 		lock_idx = ocf_metadata_concurrency_next_idx(cache->mngt_queue);
@@ -582,6 +613,10 @@ static int _ocf_checkpoint_sweep_step(struct ocf_request *req)
 			return 0;
 		}
 	}
+
+	/* The order changed meanwhile */
+	if (state->order != cache->conf_meta->checkpoint_order)
+		_ocf_checkpoint_sweep_init(core);
 
 	_ocf_checkpoint_collect(core);
 
@@ -826,6 +861,36 @@ int ocf_mngt_cache_get_checkpoint_target(ocf_cache_t cache, uint32_t *target)
 		return -OCF_ERR_CACHE_STANDBY;
 
 	*target = cache->conf_meta->checkpoint_target;
+
+	return 0;
+}
+
+int ocf_mngt_cache_set_checkpoint_order(ocf_cache_t cache,
+		ocf_checkpoint_order order)
+{
+	OCF_CHECK_NULL(cache);
+
+	if (order < 0 || order >= ocf_checkpoint_order_max)
+		return -OCF_ERR_INVAL;
+
+	if (ocf_cache_is_standby(cache))
+		return -OCF_ERR_CACHE_STANDBY;
+
+	cache->conf_meta->checkpoint_order = order;
+
+	return 0;
+}
+
+int ocf_mngt_cache_get_checkpoint_order(ocf_cache_t cache,
+		ocf_checkpoint_order *order)
+{
+	OCF_CHECK_NULL(cache);
+	OCF_CHECK_NULL(order);
+
+	if (ocf_cache_is_standby(cache))
+		return -OCF_ERR_CACHE_STANDBY;
+
+	*order = cache->conf_meta->checkpoint_order;
 
 	return 0;
 }

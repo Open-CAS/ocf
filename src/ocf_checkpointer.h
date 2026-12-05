@@ -9,6 +9,7 @@
 #include "ocf/ocf.h"
 #include "ocf_env.h"
 #include "ocf_timer.h"
+#include "utils/utils_generator.h"
 
 struct flush_data;
 
@@ -52,8 +53,12 @@ struct ocf_core_checkpoint_state {
 	ocf_cache_line_t mark_bucket;
 	uint32_t left;
 
+	ocf_checkpoint_order order;
 	uint32_t buckets;
+	uint32_t span;
+	struct ocf_generator_bisect_state span_order;
 	ocf_cache_line_t bucket;
+	ocf_cache_line_t span_end;
 	uint32_t swept;
 
 	/* portion in flight */
