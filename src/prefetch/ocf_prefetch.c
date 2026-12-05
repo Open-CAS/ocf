@@ -42,12 +42,21 @@ static void _ocf_prefetch_complete(struct ocf_request *req, int error)
 	ocf_req_put(req);
 }
 
+/* Core line is worth prefetching if it's not within the range that the
+ * triggering request is fetching itself, and it's not already in cache.
+ */
+static bool ocf_pf_line_wanted(struct ocf_request *req, uint64_t core_line)
+{
+	if (core_line >= req->core_line_first && core_line <= req->core_line_last)
+		return false;
+
+	return !ocf_metadata_is_hit_no_lock(req->cache, ocf_core_get_id(req->core), core_line);
+}
+
 static bool ocf_pf_next_sub_range_miss(struct ocf_request *req,
 		struct ocf_pf_range *range, struct ocf_pf_range *sub_range,
 		uint32_t max_lines)
 {
-	ocf_cache_t cache = req->cache;
-	ocf_core_id_t core_id = ocf_core_get_id(req->core);
 	uint64_t curr, end;
 	uint64_t first_miss, last_miss;
 
@@ -55,7 +64,7 @@ static bool ocf_pf_next_sub_range_miss(struct ocf_request *req,
 	end = range->core_line_first + range->core_line_count;
 
 	for (; curr < end; curr++) {
-		if (!ocf_metadata_is_hit_no_lock(cache, core_id, curr))
+		if (ocf_pf_line_wanted(req, curr))
 			break;
 	}
 
@@ -69,7 +78,7 @@ static bool ocf_pf_next_sub_range_miss(struct ocf_request *req,
 	end = OCF_MIN(end, first_miss + max_lines);
 
 	for (; curr < end; curr++) {
-		if (ocf_metadata_is_hit_no_lock(cache, core_id, curr))
+		if (!ocf_pf_line_wanted(req, curr))
 			break;
 
 		last_miss = curr;
