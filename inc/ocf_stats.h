@@ -136,10 +136,31 @@ struct ocf_stats_blocks {
 	struct ocf_stat pass_through_rd;
 	struct ocf_stat pass_through_wr;
 	struct ocf_stat pass_through_total;
-	struct ocf_stat prefetch_core_rd[ocf_pf_num];
-	struct ocf_stat prefetch_cache_wr[ocf_pf_num];
+	struct ocf_stat prefetch_core_rd;
+	struct ocf_stat prefetch_cache_wr;
 	struct ocf_stat cleaner_cache_rd;
 	struct ocf_stat cleaner_core_wr;
+};
+
+/**
+ * @brief Prefetch statistics
+ *
+ * An example of presenting statistics:
+ * <pre>
+ * ╔═══════════════════════════════════╤═══════╤═══════╤═════════════╗
+ * ║ Prefetch statistics               │ Count │   %   │   Units     ║
+ * ╠═══════════════════════════════════╪═══════╪═══════╪═════════════╣
+ * ║ Reads from core: readahead        │ 65791 │ 100.0 │ 4KiB blocks ║
+ * ║ Writes to cache: readahead        │ 65791 │ 100.0 │ 4KiB blocks ║
+ * ╚═══════════════════════════════════╧═══════╧═══════╧═════════════╝
+ * </pre>
+ */
+struct ocf_stats_prefetch {
+	/** Blocks each prefetcher read from the core. */
+	struct ocf_stat core_rd[ocf_pf_num];
+
+	/** Blocks each prefetcher wrote into the cache. */
+	struct ocf_stat cache_wr[ocf_pf_num];
 };
 
 /**
@@ -188,6 +209,7 @@ int ocf_stats_collect_cache(ocf_cache_t cache,
 		struct ocf_stats_usage *usage,
 		struct ocf_stats_requests *req,
 		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch,
 		struct ocf_stats_errors *errors);
 
 /**
@@ -206,6 +228,7 @@ int ocf_stats_collect_core(ocf_core_t core,
 		struct ocf_stats_usage *usage,
 		struct ocf_stats_requests *req,
 		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch,
 		struct ocf_stats_errors *errors);
 
 /**
@@ -222,7 +245,8 @@ int ocf_stats_collect_core(ocf_core_t core,
  */
 int ocf_stats_collect_part_core(ocf_core_t core, ocf_part_id_t part_id,
 		struct ocf_stats_usage *usage, struct ocf_stats_requests *req,
-		struct ocf_stats_blocks *blocks);
+		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch);
 
 /**
  * @param Collect statistics for given ioclass
@@ -238,7 +262,8 @@ int ocf_stats_collect_part_core(ocf_core_t core, ocf_part_id_t part_id,
  */
 int ocf_stats_collect_part_cache(ocf_cache_t cache, ocf_part_id_t part_id,
 		struct ocf_stats_usage *usage, struct ocf_stats_requests *req,
-		struct ocf_stats_blocks *blocks);
+		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch);
 
 /**
  * @brief Initialize or reset core statistics

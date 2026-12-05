@@ -125,18 +125,20 @@ static void _fill_blocks(struct ocf_stats_blocks *blocks,
 		const struct ocf_stats_core *s)
 {
 	uint64_t rd, wr, total, core_total, cache_total;
-	uint64_t pf_rd, pf_wr;
-	uint64_t cl_rd, cl_wr;
+	uint64_t pf_rd = 0, pf_wr = 0, cl_rd, cl_wr;
 	ocf_pf_id_t pf_id;
+
+	for_each_pf(pf_id) {
+		pf_rd += _bytes4k(s->prefetch_blocks[pf_id].read);
+		pf_wr += _bytes4k(s->prefetch_blocks[pf_id].write);
+	}
+	cl_rd = _bytes4k(s->cleaner_blocks.read);
+	cl_wr = _bytes4k(s->cleaner_blocks.write);
 
 	/* Core volume */
 	rd = _bytes4k(s->core_volume.read);
 	wr = _bytes4k(s->core_volume.write);
-	core_total = rd + wr;
-
-	for_each_pf(pf_id)
-		core_total += _bytes4k(s->prefetch_blocks[pf_id].read);
-	core_total += _bytes4k(s->cleaner_blocks.write);
+	core_total = rd + wr + pf_rd + cl_wr;
 
 	_set(&blocks->core_volume_rd, rd, core_total);
 	_set(&blocks->core_volume_wr, wr, core_total);
@@ -145,11 +147,7 @@ static void _fill_blocks(struct ocf_stats_blocks *blocks,
 	/* Cache volume */
 	rd = _bytes4k(s->cache_volume.read);
 	wr = _bytes4k(s->cache_volume.write);
-	cache_total = rd + wr;
-
-	for_each_pf(pf_id)
-		cache_total += _bytes4k(s->prefetch_blocks[pf_id].write);
-	cache_total += _bytes4k(s->cleaner_blocks.read);
+	cache_total = rd + wr + pf_wr + cl_rd;
 
 	_set(&blocks->cache_volume_rd, rd, cache_total);
 	_set(&blocks->cache_volume_wr, wr, cache_total);
@@ -159,6 +157,7 @@ static void _fill_blocks(struct ocf_stats_blocks *blocks,
 	rd = _bytes4k(s->core.read);
 	wr = _bytes4k(s->core.write);
 	total = rd + wr;
+
 	_set(&blocks->volume_rd, rd, total);
 	_set(&blocks->volume_wr, wr, total);
 	_set(&blocks->volume_total, total, total);
@@ -167,24 +166,17 @@ static void _fill_blocks(struct ocf_stats_blocks *blocks,
 	rd = _bytes4k(s->pass_through_blocks.read);
 	wr = _bytes4k(s->pass_through_blocks.write);
 	total = rd + wr;
+
 	_set(&blocks->pass_through_rd, rd, total);
 	_set(&blocks->pass_through_wr, wr, total);
 	_set(&blocks->pass_through_total, total, total);
 
 	/* Prefetch */
-	for_each_pf(pf_id) {
-		pf_rd = _bytes4k(s->prefetch_blocks[pf_id].read);
-		_set(&blocks->prefetch_core_rd[pf_id], pf_rd, core_total);
-	}
-	for_each_pf(pf_id) {
-		pf_wr = _bytes4k(s->prefetch_blocks[pf_id].write);
-		_set(&blocks->prefetch_cache_wr[pf_id], pf_wr, cache_total);
-	}
+	_set(&blocks->prefetch_core_rd, pf_rd, core_total);
+	_set(&blocks->prefetch_cache_wr, pf_wr, cache_total);
 
 	/* Cleaner */
-	cl_rd = _bytes4k(s->cleaner_blocks.read);
 	_set(&blocks->cleaner_cache_rd, cl_rd, cache_total);
-	cl_wr = _bytes4k(s->cleaner_blocks.write);
 	_set(&blocks->cleaner_core_wr, cl_wr, core_total);
 }
 
@@ -192,18 +184,20 @@ static void _fill_blocks_part(struct ocf_stats_blocks *blocks,
 		const struct ocf_stats_io_class *s)
 {
 	uint64_t rd, wr, total, core_total, cache_total;
-	uint64_t pf_rd, pf_wr;
-	uint64_t cl_rd, cl_wr;
+	uint64_t pf_rd = 0, pf_wr = 0, cl_rd, cl_wr;
 	ocf_pf_id_t pf_id;
+
+	for_each_pf(pf_id) {
+		pf_rd += _bytes4k(s->prefetch_blocks[pf_id].read);
+		pf_wr += _bytes4k(s->prefetch_blocks[pf_id].write);
+	}
+	cl_rd = _bytes4k(s->cleaner_blocks.read);
+	cl_wr = _bytes4k(s->cleaner_blocks.write);
 
 	/* Core volume */
 	rd = _bytes4k(s->core_blocks.read);
 	wr = _bytes4k(s->core_blocks.write);
-	core_total = rd + wr;
-
-	for_each_pf(pf_id)
-		core_total += _bytes4k(s->prefetch_blocks[pf_id].read);
-	core_total += _bytes4k(s->cleaner_blocks.write);
+	core_total = rd + wr + pf_rd + cl_wr;
 
 	_set(&blocks->core_volume_rd, rd, core_total);
 	_set(&blocks->core_volume_wr, wr, core_total);
@@ -212,11 +206,7 @@ static void _fill_blocks_part(struct ocf_stats_blocks *blocks,
 	/* Cache volume */
 	rd = _bytes4k(s->cache_blocks.read);
 	wr = _bytes4k(s->cache_blocks.write);
-	cache_total = rd + wr;
-
-	for_each_pf(pf_id)
-		cache_total += _bytes4k(s->prefetch_blocks[pf_id].write);
-	cache_total += _bytes4k(s->cleaner_blocks.read);
+	cache_total = rd + wr + pf_wr + cl_rd;
 
 	_set(&blocks->cache_volume_rd, rd, cache_total);
 	_set(&blocks->cache_volume_wr, wr, cache_total);
@@ -226,6 +216,7 @@ static void _fill_blocks_part(struct ocf_stats_blocks *blocks,
 	rd = _bytes4k(s->blocks.read);
 	wr = _bytes4k(s->blocks.write);
 	total = rd + wr;
+
 	_set(&blocks->volume_rd, rd, total);
 	_set(&blocks->volume_wr, wr, total);
 	_set(&blocks->volume_total, total, total);
@@ -234,25 +225,49 @@ static void _fill_blocks_part(struct ocf_stats_blocks *blocks,
 	rd = _bytes4k(s->pass_through_blocks.read);
 	wr = _bytes4k(s->pass_through_blocks.write);
 	total = rd + wr;
+
 	_set(&blocks->pass_through_rd, rd, total);
 	_set(&blocks->pass_through_wr, wr, total);
 	_set(&blocks->pass_through_total, total, total);
 
 	/* Prefetch */
-	for_each_pf(pf_id) {
-		pf_rd = _bytes4k(s->prefetch_blocks[pf_id].read);
-		_set(&blocks->prefetch_core_rd[pf_id], pf_rd, core_total);
-	}
-	for_each_pf(pf_id) {
-		pf_wr = _bytes4k(s->prefetch_blocks[pf_id].write);
-		_set(&blocks->prefetch_cache_wr[pf_id], pf_wr, cache_total);
-	}
+	_set(&blocks->prefetch_core_rd, pf_rd, core_total);
+	_set(&blocks->prefetch_cache_wr, pf_wr, cache_total);
 
 	/* Cleaner */
-	cl_rd = _bytes4k(s->cleaner_blocks.read);
 	_set(&blocks->cleaner_cache_rd, cl_rd, cache_total);
-	cl_wr = _bytes4k(s->cleaner_blocks.write);
 	_set(&blocks->cleaner_core_wr, cl_wr, core_total);
+}
+
+static void __fill_prefetch(struct ocf_stats_prefetch *prefetch,
+		const struct ocf_stats_block *pf_blocks)
+{
+	uint64_t written = 0;
+	ocf_pf_id_t pf_id;
+
+	for_each_pf(pf_id)
+		written += _bytes4k(pf_blocks[pf_id].write);
+
+	for_each_pf(pf_id) {
+		_set(&prefetch->core_rd[pf_id],
+				_bytes4k(pf_blocks[pf_id].read),
+				written);
+		_set(&prefetch->cache_wr[pf_id],
+				_bytes4k(pf_blocks[pf_id].write),
+				written);
+	}
+}
+
+static void _fill_prefetch(struct ocf_stats_prefetch *prefetch,
+		const struct ocf_stats_core *s)
+{
+	__fill_prefetch(prefetch, s->prefetch_blocks);
+}
+
+static void _fill_prefetch_part(struct ocf_stats_prefetch *prefetch,
+		const struct ocf_stats_io_class *s)
+{
+	__fill_prefetch(prefetch, s->prefetch_blocks);
 }
 
 static void _fill_errors(struct ocf_stats_errors *errors,
@@ -344,7 +359,8 @@ static int _accumulate_io_class_stats(ocf_core_t core, ocf_part_id_t part_id,
 
 static void _ocf_stats_part_fill(ocf_cache_t cache, ocf_part_id_t part_id,
 		struct ocf_stats_io_class *stats , struct ocf_stats_usage *usage,
-		struct ocf_stats_requests *req, struct ocf_stats_blocks *blocks)
+		struct ocf_stats_requests *req, struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch)
 {
 	uint64_t cache_size, cache_line_size;
 
@@ -375,11 +391,15 @@ static void _ocf_stats_part_fill(ocf_cache_t cache, ocf_part_id_t part_id,
 
 	if (blocks)
 		_fill_blocks_part(blocks, stats);
+
+	if (prefetch)
+		_fill_prefetch_part(prefetch, stats);
 }
 
 int ocf_stats_collect_part_core(ocf_core_t core, ocf_part_id_t part_id,
 		struct ocf_stats_usage *usage, struct ocf_stats_requests *req,
-		struct ocf_stats_blocks *blocks)
+		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch)
 {
 	struct ocf_stats_io_class s;
 	ocf_cache_t cache;
@@ -398,19 +418,21 @@ int ocf_stats_collect_part_core(ocf_core_t core, ocf_part_id_t part_id,
 	_ocf_stats_zero(usage);
 	_ocf_stats_zero(req);
 	_ocf_stats_zero(blocks);
+	_ocf_stats_zero(prefetch);
 
 	result = ocf_core_io_class_get_stats(core, part_id, &s);
 	if (result)
 		return result;
 
-	_ocf_stats_part_fill(cache, part_id, &s, usage, req, blocks);
+	_ocf_stats_part_fill(cache, part_id, &s, usage, req, blocks, prefetch);
 
 	return result;
 }
 
 int ocf_stats_collect_part_cache(ocf_cache_t cache, ocf_part_id_t part_id,
 		struct ocf_stats_usage *usage, struct ocf_stats_requests *req,
-		struct ocf_stats_blocks *blocks)
+		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch)
 {
 	struct ocf_stats_io_class s = {};
 	ocf_core_t core;
@@ -428,6 +450,7 @@ int ocf_stats_collect_part_cache(ocf_cache_t cache, ocf_part_id_t part_id,
 	_ocf_stats_zero(usage);
 	_ocf_stats_zero(req);
 	_ocf_stats_zero(blocks);
+	_ocf_stats_zero(prefetch);
 
 	for_each_core(cache, core, core_id) {
 		if (!core->opened)
@@ -437,7 +460,7 @@ int ocf_stats_collect_part_cache(ocf_cache_t cache, ocf_part_id_t part_id,
 			return result;
 	}
 
-	_ocf_stats_part_fill(cache, part_id, &s, usage, req, blocks);
+	_ocf_stats_part_fill(cache, part_id, &s, usage, req, blocks, prefetch);
 
 	return result;
 }
@@ -446,6 +469,7 @@ int ocf_stats_collect_core(ocf_core_t core,
 		struct ocf_stats_usage *usage,
 		struct ocf_stats_requests *req,
 		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch,
 		struct ocf_stats_errors *errors)
 {
 	ocf_cache_t cache;
@@ -477,6 +501,7 @@ int ocf_stats_collect_core(ocf_core_t core,
 	_ocf_stats_zero(usage);
 	_ocf_stats_zero(req);
 	_ocf_stats_zero(blocks);
+	_ocf_stats_zero(prefetch);
 	_ocf_stats_zero(errors);
 
 	if (usage) {
@@ -502,6 +527,9 @@ int ocf_stats_collect_core(ocf_core_t core,
 
 	if (blocks)
 		_fill_blocks(blocks, s);
+
+	if (prefetch)
+		_fill_prefetch(prefetch, s);
 
 	if (errors)
 		_fill_errors(errors, s);
@@ -549,6 +577,7 @@ int ocf_stats_collect_cache(ocf_cache_t cache,
 		struct ocf_stats_usage *usage,
 		struct ocf_stats_requests *req,
 		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch,
 		struct ocf_stats_errors *errors)
 {
 	uint64_t cache_line_size;
@@ -578,6 +607,7 @@ int ocf_stats_collect_cache(ocf_cache_t cache,
 	_ocf_stats_zero(usage);
 	_ocf_stats_zero(req);
 	_ocf_stats_zero(blocks);
+	_ocf_stats_zero(prefetch);
 	_ocf_stats_zero(errors);
 
 	for_each_core(cache, core, core_id) {
@@ -611,6 +641,9 @@ int ocf_stats_collect_cache(ocf_cache_t cache,
 
 	if (blocks)
 		_fill_blocks(blocks, s);
+
+	if (prefetch)
+		_fill_prefetch(prefetch, s);
 
 	if (errors)
 		_fill_errors(errors, s);
