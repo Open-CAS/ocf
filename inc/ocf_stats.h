@@ -167,12 +167,12 @@ struct ocf_stats_blocks {
  * ╚══════════════════════════════╧═══════╧═══════╧═════════════╝
  * </pre>
  */
-struct ocf_stats_prefetch {
-	/** Blocks each prefetcher read from the core. */
-	struct ocf_stat core_rd[ocf_pf_num];
+struct ocf_stats_prefetch_policy {
+	/** Blocks read from the core. */
+	struct ocf_stat core_rd;
 
-	/** Blocks each prefetcher wrote into the cache. */
-	struct ocf_stat cache_wr[ocf_pf_num];
+	/** Blocks written into the cache. */
+	struct ocf_stat cache_wr;
 
 	/** Prefetched blocks eventually claimed, separated by what happened
 	 *  to them.
@@ -198,10 +198,18 @@ struct ocf_stats_prefetch {
 	 */
 	struct ocf_stat predicted_coverage;
 
-	/** Blocks the prefetchers read from the core against those demand
+	/** Blocks the prefetcher read from the core against those demand
 	 *  requests did.
 	 */
 	struct ocf_stat amplification;
+};
+
+struct ocf_stats_prefetch {
+	/** Stats by each prefetch policy. */
+	struct ocf_stats_prefetch_policy policy[ocf_pf_num];
+
+	/** Stats totals for all prefetchers. */
+	struct ocf_stats_prefetch_policy total;
 };
 
 /**

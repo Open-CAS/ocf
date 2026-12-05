@@ -494,16 +494,21 @@ int ocf_core_get_stats(ocf_core_t core, struct ocf_stats_core *stats)
 			accum_block_stats(&stats->prefetch_blocks[pf_id],
 					  &curr->prefetch_blocks[pf_id]);
 		}
-		for_each_pf_claim(pf_claim) {
-			stats->prefetch_claimed[pf_claim] += env_atomic64_read(
-					&curr->prefetch_claimed_bytes[pf_claim]);
-			stats->prefetch_served[pf_claim] += env_atomic64_read(
-					&curr->prefetch_served_bytes[pf_claim]);
+
+		if (ocf_part_is_prefetch(i)) {
+			pf_id = ocf_pf_part_to_id(i);
+
+			for_each_pf_claim(pf_claim) {
+				stats->prefetch_claimed[pf_id][pf_claim] +=
+					env_atomic64_read(&curr->prefetch_claimed_bytes[pf_claim]);
+				stats->prefetch_served[pf_id][pf_claim] +=
+					env_atomic64_read(&curr->prefetch_served_bytes[pf_claim]);
+			}
+			stats->prefetch_evicted[pf_id] +=
+					env_atomic64_read(&curr->prefetch_evicted_bytes);
+			stats->prefetch_displaced[pf_id] +=
+					env_atomic64_read(&curr->prefetch_displaced_bytes);
 		}
-		stats->prefetch_evicted += env_atomic64_read(
-				&curr->prefetch_evicted_bytes);
-		stats->prefetch_displaced += env_atomic64_read(
-				&curr->prefetch_displaced_bytes);
 
 		accum_req_stats(&stats->cleaner_reqs,
 				&curr->cleaner_reqs);

@@ -161,19 +161,19 @@ struct ocf_stats_core {
 	/** Number of dirty cache lines allocated in the cache for this core */
 	uint32_t dirty;
 
-	/** Bytes of prefetched lines eventually claimed, separated by
-	 *  what happened to them
+	/** Bytes of prefetched lines eventually claimed, per prefetcher and
+	 *  separated by what happened to them
 	 */
-	uint64_t prefetch_claimed[ocf_pf_claim_num];
+	uint64_t prefetch_claimed[ocf_pf_num][ocf_pf_claim_num];
 
 	/** Bytes of those claims that the claiming request actually asked for */
-	uint64_t prefetch_served[ocf_pf_claim_num];
+	uint64_t prefetch_served[ocf_pf_num][ocf_pf_claim_num];
 
 	/** Bytes of prefetched lines evicted before any request claimed them */
-	uint64_t prefetch_evicted;
+	uint64_t prefetch_evicted[ocf_pf_num];
 
-	/** Bytes of user lines evicted to make room for prefetch */
-	uint64_t prefetch_displaced;
+	/** Bytes of user lines evicted to make room for prefetched ones */
+	uint64_t prefetch_displaced[ocf_pf_num];
 
 	/** Read requests statistics */
 	struct ocf_stats_req read_reqs;
