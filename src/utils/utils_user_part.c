@@ -181,7 +181,7 @@ void ocf_user_part_move(struct ocf_request *req)
 
 		if (ocf_part_is_prefetch(id_old)) {
 			/* Request claimed a prefetched line. */
-			ocf_prefetch_account_claim(req, id_old, entry->status);
+			ocf_prefetch_account_claim(req, id_old, i, entry->status);
 		}
 
 		_ocf_user_part_move_line(cache, req->core, line,

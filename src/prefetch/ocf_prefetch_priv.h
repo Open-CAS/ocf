@@ -45,7 +45,7 @@ void ocf_prefetch_deinit(ocf_cache_t cache, ocf_core_t core);
 void ocf_prefetch_init_one(ocf_core_t core, ocf_pf_id_t pf_id);
 void ocf_prefetch_deinit_one(ocf_core_t core, ocf_pf_id_t pf_id);
 void ocf_prefetch_account_claim(struct ocf_request *req,
-		ocf_part_id_t part_id, uint16_t status);
+		ocf_part_id_t part_id, uint32_t line, uint16_t status);
 void ocf_prefetch_account_victim(ocf_cache_t cache, ocf_core_t core,
 		ocf_part_id_t src_part_id, ocf_part_id_t dst_part_id);
 int ocf_prefetch_set_param(ocf_cache_t cache, ocf_pf_id_t pf_id,

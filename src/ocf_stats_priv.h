@@ -87,8 +87,12 @@ struct ocf_stats_io_class {
 	uint64_t dirty_clines;
 
 	/** Bytes of prefetched lines eventually claimed, separated by
-	 *  what happened to them */
+	 *  what happened to them
+	 */
 	uint64_t prefetch_claimed[ocf_pf_claim_num];
+
+	/** Bytes of those claims that the claiming request actually asked for */
+	uint64_t prefetch_served[ocf_pf_claim_num];
 
 	/** Bytes of prefetched lines evicted before any request claimed them */
 	uint64_t prefetch_evicted;
@@ -158,8 +162,12 @@ struct ocf_stats_core {
 	uint32_t dirty;
 
 	/** Bytes of prefetched lines eventually claimed, separated by
-	 *  what happened to them */
+	 *  what happened to them
+	 */
 	uint64_t prefetch_claimed[ocf_pf_claim_num];
+
+	/** Bytes of those claims that the claiming request actually asked for */
+	uint64_t prefetch_served[ocf_pf_claim_num];
 
 	/** Bytes of prefetched lines evicted before any request claimed them */
 	uint64_t prefetch_evicted;
@@ -226,6 +234,7 @@ struct ocf_counters_part {
 	struct ocf_counters_block pass_through_blocks;
 
 	env_atomic64 prefetch_claimed_bytes[ocf_pf_claim_num];
+	env_atomic64 prefetch_served_bytes[ocf_pf_claim_num];
 	env_atomic64 prefetch_evicted_bytes;
 	env_atomic64 prefetch_displaced_bytes;
 };
@@ -273,7 +282,8 @@ void ocf_core_stats_request_update_cleaner(ocf_core_t core,
 		ocf_part_id_t part_id);
 
 void ocf_core_stats_prefetch_claim_update(ocf_core_t core,
-		ocf_part_id_t part_id, ocf_pf_claim_t claim, uint64_t bytes);
+		ocf_part_id_t part_id, ocf_pf_claim_t claim,
+		uint64_t bytes, uint64_t served);
 void ocf_core_stats_prefetch_evicted_update(ocf_core_t core,
 		ocf_part_id_t part_id, uint64_t bytes);
 void ocf_core_stats_prefetch_displaced_update(ocf_core_t core,

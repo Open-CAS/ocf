@@ -32,7 +32,8 @@ typedef enum {
 	/** Write hit: the prefetched bytes were overwritten, not read */
 	ocf_pf_claim_write,
 	/** Claimed before prefetch filled it: the line was mapped but those
-	 *  blocks were not valid yet - data fetched from the core anyway */
+	 *  blocks were not valid yet - data fetched from the core anyway
+	 */
 	ocf_pf_claim_unfilled,
 
 	ocf_pf_claim_num,

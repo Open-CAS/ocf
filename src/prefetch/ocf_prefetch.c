@@ -10,6 +10,7 @@
 #include "../ocf_request.h"
 #include "../engine/engine_common.h"
 #include "../engine/engine_prefetch.h"
+#include "../utils/utils_cache_line.h"
 #include "ocf_env.h"
 #include "ocf_prefetch_priv.h"
 #include "ocf_prefetch_readahead_priv.h"
@@ -145,11 +146,15 @@ static ocf_pf_claim_t ocf_prefetch_claim_type(struct ocf_request *req,
 }
 
 void ocf_prefetch_account_claim(struct ocf_request *req,
-		ocf_part_id_t part_id, uint16_t status)
+		ocf_part_id_t part_id, uint32_t line, uint16_t status)
 {
+	uint64_t served = BLOCKS_TO_BYTES(
+			ocf_map_line_end_block(req, line) -
+			ocf_map_line_start_block(req, line) + 1);
+
 	ocf_core_stats_prefetch_claim_update(req->core, part_id,
 			ocf_prefetch_claim_type(req, status),
-			ocf_line_size(req->cache));
+			ocf_line_size(req->cache), served);
 }
 
 void ocf_prefetch_account_victim(ocf_cache_t cache, ocf_core_t core,

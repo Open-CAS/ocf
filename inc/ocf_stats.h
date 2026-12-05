@@ -175,7 +175,8 @@ struct ocf_stats_prefetch {
 	struct ocf_stat cache_wr[ocf_pf_num];
 
 	/** Prefetched blocks eventually claimed, separated by what happened
-	 *  to them. */
+	 *  to them.
+	 */
 	struct ocf_stat claimed[ocf_pf_claim_num];
 
 	/** Prefetched blocks evicted before any request claimed them. */
@@ -188,15 +189,18 @@ struct ocf_stats_prefetch {
 	struct ocf_stat displaced;
 
 	/** Share of the blocks a demand read had to obtain that prefetch
-	 *  supplied, rather than the core. */
+	 *  supplied, rather than the core.
+	 */
 	struct ocf_stat used_coverage;
 
 	/** Share of the blocks prefetch called correctly but was not allowed
-	 *  to serve because of a pass-through read or a req partial miss. */
+	 *  to serve because of a pass-through read or a req partial miss.
+	 */
 	struct ocf_stat predicted_coverage;
 
 	/** Blocks the prefetchers read from the core against those demand
-	 *  requests did. */
+	 *  requests did.
+	 */
 	struct ocf_stat amplification;
 };
 
