@@ -1,5 +1,6 @@
 /*
  * Copyright(c) 2012-2021 Intel Corporation
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
@@ -9,7 +10,7 @@
 #define _ocf_stats_zero(stats) \
     do { \
         if (stats) { \
-            typeof(*stats) zero = { { 0 } }; \
+            typeof(*stats) zero = { 0 }; \
             *stats = zero; \
         } \
     } while (0)
