@@ -148,6 +148,45 @@ ocf_core_id_t ocf_metadata_get_core_id(struct ocf_cache *cache,
 	return OCF_CORE_NUM;
 }
 
+bool ocf_metadata_test_checkpoint(struct ocf_cache *cache,
+		ocf_cache_line_t line)
+{
+	const struct ocf_metadata_list_info *info;
+	struct ocf_metadata_ctrl *ctrl =
+		(struct ocf_metadata_ctrl *) cache->metadata.priv;
+	struct ocf_metadata_list_info t;
+
+	info = ocf_metadata_raw_rd_access(cache,
+			&(ctrl->raw_desc[metadata_segment_list_info]), line);
+	if (!info) {
+		ocf_metadata_error(cache);
+		return false;
+	}
+
+	t.entry = info->entry;
+	return t.checkpoint;
+}
+
+void ocf_metadata_set_checkpoint(struct ocf_cache *cache,
+		ocf_cache_line_t line, bool checkpoint)
+{
+	struct ocf_metadata_list_info *info;
+	struct ocf_metadata_ctrl *ctrl =
+		(struct ocf_metadata_ctrl *) cache->metadata.priv;
+	struct ocf_metadata_list_info t;
+
+	info = ocf_metadata_raw_wr_access(cache,
+			&(ctrl->raw_desc[metadata_segment_list_info]), line);
+	if (!info) {
+		ocf_metadata_error(cache);
+		return;
+	}
+
+	t.entry = info->entry;
+	t.checkpoint = checkpoint;
+	info->entry = t.entry;
+}
+
 void ocf_metadata_get_collision_info(struct ocf_cache *cache,
 		ocf_cache_line_t line, ocf_cache_line_t *next,
 		ocf_cache_line_t *prev)

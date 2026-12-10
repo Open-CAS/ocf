@@ -125,7 +125,7 @@ struct ocf_cache_attach_context {
 		bool attached_metadata_inited : 1;
 			/*!< attached metadata sections initialized */
 
-		bool cleaner_started : 1;
+		bool timer_started : 1;
 			/*!< Cleaner has been started */
 
 		bool promotion_initialized : 1;
@@ -991,6 +991,22 @@ static int _ocf_mngt_init_new_cache(struct ocf_cache_mngt_init_params *params,
 		goto metadata_lock_err;
 	}
 
+	result = ocf_timer_init(cache);
+	if (result) {
+		ocf_log(params->ctx, log_err,
+				"Failed to allocate cache %s timer lock\n",
+				new_cache_name);
+		goto timer_err;
+	}
+
+	result = ocf_checkpointer_init(cache);
+	if (result) {
+		ocf_log(params->ctx, log_err,
+				"Failed to initialize cache %s checkpointer\n",
+				new_cache_name);
+		goto checkpointer_err;
+	}
+
 	result = !env_refcnt_inc(&cache->refcnt.cache);
 	if (result) {
 		ocf_log(params->ctx, log_crit,
@@ -1013,6 +1029,10 @@ static int _ocf_mngt_init_new_cache(struct ocf_cache_mngt_init_params *params,
 	return 0;
 
 cache_refcnt_inc_err:
+	ocf_checkpointer_deinit(cache);
+checkpointer_err:
+	ocf_timer_deinit(cache);
+timer_err:
 	ocf_metadata_concurrency_deinit(&cache->metadata_lock);
 metadata_lock_err:
 	env_spinlock_destroy(&cache->io_queues_lock);
@@ -1609,6 +1629,9 @@ static void _ocf_mngt_init_handle_error(ocf_ctx_t ctx,
 	if (!params->flags.cache_alloc)
 		return;
 
+	ocf_checkpointer_deinit(cache);
+	ocf_timer_deinit(cache);
+
 	ocf_metadata_concurrency_deinit(&cache->metadata_lock);
 
 	env_spinlock_destroy(&cache->io_queues_lock);
@@ -1643,6 +1666,8 @@ static void _ocf_mngt_cache_init(ocf_cache_t cache,
 	cache->conf_meta->cache_mode = params->metadata.cache_mode;
 	cache->conf_meta->dirty_limit_policy = ocf_dirty_limit_policy_default;
 	cache->conf_meta->max_dirty_lines = 0;
+	cache->conf_meta->checkpoint_target = OCF_CHECKPOINT_TARGET_DEFAULT;
+	cache->conf_meta->checkpoint_order = ocf_checkpoint_order_default;
 	cache->conf_meta->promotion_policy_type = params->metadata.promotion_policy;
 	cache->conf_meta->prefetch_mask = OCF_PF_MASK_DEFAULT;
 	ocf_prefetch_setup(cache);
@@ -1895,13 +1920,15 @@ static void _ocf_mngt_init_cleaner(ocf_pipeline_t pipeline,
 	ocf_cache_t cache = context->cache;
 	int result;
 
-	result = ocf_start_cleaner(cache);
+	result = ocf_timer_start(cache);
 	if (result) {
 		ocf_cache_log(cache, log_err,
-				"Error while starting cleaner\n");
+				"Error while starting timer\n");
 		OCF_PL_FINISH_RET(pipeline, result);
 	}
-	context->flags.cleaner_started = true;
+	context->flags.timer_started = true;
+
+	ocf_start_cleaner(cache);
 
 	ocf_pipeline_next(pipeline);
 }
@@ -2100,8 +2127,8 @@ static void _ocf_mngt_attach_handle_error(
 {
 	ocf_cache_t cache = context->cache;
 
-	if (context->flags.cleaner_started)
-		ocf_stop_cleaner(cache);
+	if (context->flags.timer_started)
+		ocf_timer_stop(cache);
 
 	if (context->flags.promotion_initialized)
 		__deinit_promotion_policy(cache);
@@ -2291,7 +2318,7 @@ static void ocf_mngt_cache_stop_remove_cores(ocf_pipeline_t pipeline,
 
 static void _ocf_mngt_cache_deinit_services(ocf_cache_t cache)
 {
-	ocf_stop_cleaner(cache);
+	ocf_timer_stop(cache);
 
 	__deinit_cleaning_policy(cache);
 	__deinit_promotion_policy(cache);
@@ -2422,6 +2449,8 @@ static void _ocf_mngt_cache_dealloc(void *priv)
 	ctx = cache->owner;
 	ocf_metadata_deinit(cache);
 	ocf_metadata_concurrency_deinit(&cache->metadata_lock);
+	ocf_checkpointer_deinit(cache);
+	ocf_timer_deinit(cache);
 
 	if (!cache->metadata.is_volatile)
 		ocf_metadata_io_close(ctx);
@@ -2972,13 +3001,13 @@ static void ocf_mngt_stop_standby_stop_prepare(ocf_pipeline_t pipeline,
 	ocf_pipeline_next(pipeline);
 }
 
-static void ocf_mngt_stop_standby_stop_cleaner(ocf_pipeline_t pipeline,
+static void ocf_mngt_stop_standby_stop_timer(ocf_pipeline_t pipeline,
 		void *priv, ocf_pipeline_arg_t arg)
 {
 	struct ocf_mngt_cache_unplug_context *context = priv;
 	ocf_cache_t cache = context->cache;
 
-	ocf_stop_cleaner(cache);
+	ocf_timer_stop(cache);
 
 	ocf_pipeline_next(pipeline);
 }
@@ -3030,7 +3059,7 @@ ocf_mngt_cache_stop_standby_pipeline_properties = {
 	.steps = {
 		OCF_PL_STEP(ocf_mngt_stop_standby_stop_prepare),
 		OCF_PL_STEP(ocf_mngt_cache_stop_wait_metadata_io),
-		OCF_PL_STEP(ocf_mngt_stop_standby_stop_cleaner),
+		OCF_PL_STEP(ocf_mngt_stop_standby_stop_timer),
 		OCF_PL_STEP(ocf_mngt_cache_standby_close_cache_volume),
 		OCF_PL_STEP(ocf_mngt_cache_deinit_metadata),
 		OCF_PL_STEP(ocf_mngt_cache_standby_deinit_cache_volume),
@@ -4112,10 +4141,16 @@ static void ocf_mngt_cache_detach_finish(ocf_pipeline_t pipeline,
 {
 	struct ocf_mngt_cache_unplug_context *context = priv;
 	ocf_cache_t cache = context->cache;
+	ocf_core_t core;
+	ocf_core_id_t core_id;
 
 	env_refcnt_unfreeze(&cache->refcnt.dirty);
 
 	if (!error) {
+		/* No cleaner any more - the checkpoints end here */
+		for_each_core(cache, core, core_id)
+			ocf_core_checkpoint_abort(core);
+
 		if (!context->cache_write_error) {
 			ocf_cache_log(cache, log_info,
 				"Device successfully detached\n");

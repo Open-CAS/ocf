@@ -23,7 +23,7 @@
 #include "ocf_cache.h"
 #include "ocf_core.h"
 #include "ocf_queue.h"
-#include "ocf_cleaner.h"
+#include "ocf_timer.h"
 #include "cleaning/alru.h"
 #include "cleaning/acp.h"
 #include "promotion/nhit.h"
