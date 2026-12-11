@@ -25,7 +25,13 @@ from pyocf.types.volume_core import CoreVolume
 from pyocf.utils import Size
 
 UNCLASSIFIED = 0
-PREFETCH = 33
+PREFETCH_READAHEAD = 33
+PREFETCH_REGION = 34
+# The IO class each prefetch policy fills
+PREFETCH_IOCLASS = {
+    PrefetchPolicy.READAHEAD: PREFETCH_READAHEAD,
+    PrefetchPolicy.REGION: PREFETCH_REGION,
+}
 LINES = 128
 
 
@@ -47,6 +53,18 @@ def fill(vol, ioclass, first_line=0, rw=ReadWrite.WRITE):
 def usage(cache, ioclass):
     stats = cache.get_ioclass_stats(ioclass)["usage"]
     return stats["occupancy"]["value"], stats["dirty"]["value"]
+
+
+def read_line(vol, line):
+    rio = (
+        Rio()
+        .target(vol)
+        .bs(Size.from_KiB(4))
+        .offset(Size.from_KiB(4 * line))
+        .size(Size.from_KiB(4))
+        .readwrite(ReadWrite.READ)
+    )
+    rio.run([vol.parent.get_default_queue()])
 
 
 def prepare(cache_mode, core_device=None):
@@ -125,7 +143,7 @@ def check_totals(cache):
     """Occupancy and dirty of all IO classes must sum up to cache totals"""
     stats = cache.get_stats()["usage"]
     occupancy, dirty = 0, 0
-    for ioclass in range(PREFETCH + 1):
+    for ioclass in range(PREFETCH_REGION + 1):
         try:
             o, d = usage(cache, ioclass)
         except OcfError:
@@ -256,24 +274,37 @@ def test_ioclass_repart_inactive(pyocf_ctx, cache_mode):
     assert cache.get_stats()["usage"]["dirty"]["value"] == 0
 
 
-@pytest.mark.parametrize("ioclass", [UNCLASSIFIED, PREFETCH])
-def test_ioclass_repart_default_ioclass(pyocf_ctx, ioclass):
+@pytest.mark.parametrize(
+    "ioclass,policy",
+    [
+        (UNCLASSIFIED, PrefetchPolicy.READAHEAD),
+        (PREFETCH_READAHEAD, PrefetchPolicy.READAHEAD),
+        (PREFETCH_REGION, PrefetchPolicy.REGION),
+    ],
+)
+def test_ioclass_repart_default_ioclass(pyocf_ctx, ioclass, policy):
     """
     Verify that the repart flag is ignored for the default IO classes, whose
     classification rules can't change.
     """
     cache_device, cache, vol = prepare(CacheMode.WT)
 
-    cache.set_prefetch_policy(1 << PrefetchPolicy.READAHEAD)
+    cache.set_prefetch_policy(1 << policy)
     cache.set_prefetch_param(PrefetchPolicy.READAHEAD, ReadaheadParams.THRESHOLD, 0)
+    prefetch_ioclass = PREFETCH_IOCLASS[policy]
 
-    # Sequential reads populate the unclassified IO class and trigger
-    # readahead populating the prefetch IO class
-    fill(vol, UNCLASSIFIED, rw=ReadWrite.READ)
+    # Reads fill the unclassified IO class and the policy's own. A claimed
+    # line leaves the latter, so for the region policy read only the first
+    # line of each 32 KiB region: a sequential stream would claim them all.
+    if policy == PrefetchPolicy.REGION:
+        for line in range(0, LINES, 8):
+            read_line(vol, line)
+    else:
+        fill(vol, UNCLASSIFIED, rw=ReadWrite.READ)
     cache.settle()
 
     unclassified = usage(cache, UNCLASSIFIED)
-    prefetch = usage(cache, PREFETCH)
+    prefetch = usage(cache, prefetch_ioclass)
     assert unclassified[0] > 0
     assert prefetch[0] > 0
 
@@ -288,7 +319,7 @@ def test_ioclass_repart_default_ioclass(pyocf_ctx, ioclass):
     )
 
     assert usage(cache, UNCLASSIFIED) == unclassified
-    assert usage(cache, PREFETCH) == prefetch
+    assert usage(cache, prefetch_ioclass) == prefetch
 
 
 @pytest.mark.parametrize("cache_mode", [CacheMode.WT, CacheMode.WB])
