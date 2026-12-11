@@ -136,10 +136,80 @@ struct ocf_stats_blocks {
 	struct ocf_stat pass_through_rd;
 	struct ocf_stat pass_through_wr;
 	struct ocf_stat pass_through_total;
-	struct ocf_stat prefetch_core_rd[ocf_pf_num];
-	struct ocf_stat prefetch_cache_wr[ocf_pf_num];
+	struct ocf_stat prefetch_core_rd;
+	struct ocf_stat prefetch_cache_wr;
 	struct ocf_stat cleaner_cache_rd;
 	struct ocf_stat cleaner_core_wr;
+};
+
+/**
+ * @brief Prefetch statistics
+ *
+ * An example of presenting statistics:
+ * <pre>
+ * ╔══════════════════════════════╤═══════╤═══════╤═════════════╗
+ * ║ Prefetch statistics          │ Count │   %   │   Units     ║
+ * ╠══════════════════════════════╪═══════╪═══════╪═════════════╣
+ * ║ Reads from core: readahead   │  6128 │  51.8 │ 4KiB blocks ║
+ * ║ Writes to cache: readahead   │  6128 │  56.7 │ 4KiB blocks ║
+ * ╠══════════════════════════════╪═══════╪═══════╪═════════════╣
+ * ║ Claimed by cache read (used) │  4064 │  66.3 │ 4KiB blocks ║
+ * ║ Claimed by pass-through      │  1024 │  16.7 │ 4KiB blocks ║
+ * ║ Claimed by partial miss      │   512 │   8.4 │ 4KiB blocks ║
+ * ║ Claimed by write             │   512 │   8.4 │ 4KiB blocks ║
+ * ║ Evicted unclaimed            │     0 │   0.0 │ 4KiB blocks ║
+ * ║ Outstanding                  │    16 │   0.3 │ 4KiB blocks ║
+ * ║ Demand blocks displaced      │     0 │   0.0 │ 4KiB blocks ║
+ * ╠══════════════════════════════╪═══════╪═══════╪═════════════╣
+ * ║ Used coverage                │  4064 │  41.6 │ 4KiB blocks ║
+ * ║ Predicted coverage           │  5600 │  57.4 │ 4KiB blocks ║
+ * ║ Read amplification           │  6128 │ 107.6 │ 4KiB blocks ║
+ * ╚══════════════════════════════╧═══════╧═══════╧═════════════╝
+ * </pre>
+ */
+struct ocf_stats_prefetch_policy {
+	/** Blocks read from the core. */
+	struct ocf_stat core_rd;
+
+	/** Blocks written into the cache. */
+	struct ocf_stat cache_wr;
+
+	/** Prefetched blocks eventually claimed, separated by what happened
+	 *  to them.
+	 */
+	struct ocf_stat claimed[ocf_pf_claim_num];
+
+	/** Prefetched blocks evicted before any request claimed them. */
+	struct ocf_stat evicted;
+
+	/** Prefetched blocks still resident and not yet claimed. */
+	struct ocf_stat outstanding;
+
+	/** Blocks of non-prefetched lines evicted to make room for prefetch. */
+	struct ocf_stat displaced;
+
+	/** Share of the blocks a demand read had to obtain that prefetch
+	 *  supplied, rather than the core.
+	 */
+	struct ocf_stat used_coverage;
+
+	/** Share of the blocks prefetch called correctly but was not allowed
+	 *  to serve because of a pass-through read or a req partial miss.
+	 */
+	struct ocf_stat predicted_coverage;
+
+	/** Blocks the prefetcher read from the core against those demand
+	 *  requests did.
+	 */
+	struct ocf_stat amplification;
+};
+
+struct ocf_stats_prefetch {
+	/** Stats by each prefetch policy. */
+	struct ocf_stats_prefetch_policy policy[ocf_pf_num];
+
+	/** Stats totals for all prefetchers. */
+	struct ocf_stats_prefetch_policy total;
 };
 
 /**
@@ -188,6 +258,7 @@ int ocf_stats_collect_cache(ocf_cache_t cache,
 		struct ocf_stats_usage *usage,
 		struct ocf_stats_requests *req,
 		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch,
 		struct ocf_stats_errors *errors);
 
 /**
@@ -206,6 +277,7 @@ int ocf_stats_collect_core(ocf_core_t core,
 		struct ocf_stats_usage *usage,
 		struct ocf_stats_requests *req,
 		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch,
 		struct ocf_stats_errors *errors);
 
 /**
@@ -222,7 +294,8 @@ int ocf_stats_collect_core(ocf_core_t core,
  */
 int ocf_stats_collect_part_core(ocf_core_t core, ocf_part_id_t part_id,
 		struct ocf_stats_usage *usage, struct ocf_stats_requests *req,
-		struct ocf_stats_blocks *blocks);
+		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch);
 
 /**
  * @param Collect statistics for given ioclass
@@ -238,7 +311,8 @@ int ocf_stats_collect_part_core(ocf_core_t core, ocf_part_id_t part_id,
  */
 int ocf_stats_collect_part_cache(ocf_cache_t cache, ocf_part_id_t part_id,
 		struct ocf_stats_usage *usage, struct ocf_stats_requests *req,
-		struct ocf_stats_blocks *blocks);
+		struct ocf_stats_blocks *blocks,
+		struct ocf_stats_prefetch *prefetch);
 
 /**
  * @brief Initialize or reset core statistics

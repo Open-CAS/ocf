@@ -30,7 +30,13 @@ from .io import Io, IoDir
 from .queue import Queue
 from .shared import Uuid, OcfCompletion, OcfError, SeqCutOffPolicy
 from .stats.core import CoreInfo
-from .stats.shared import UsageStats, RequestsStats, BlocksStats, ErrorsStats
+from .stats.shared import (
+    UsageStats,
+    RequestsStats,
+    BlocksStats,
+    PrefetchStats,
+    ErrorsStats,
+)
 from .volume import Volume
 from ..ocf import OcfLib
 from ..utils import Size, struct_to_dict
@@ -124,11 +130,17 @@ class Core:
         usage = UsageStats()
         req = RequestsStats()
         blocks = BlocksStats()
+        prefetch = PrefetchStats()
         errors = ErrorsStats()
 
         self.cache.read_lock()
         status = self.cache.owner.lib.ocf_stats_collect_core(
-            self.handle, byref(usage), byref(req), byref(blocks), byref(errors)
+            self.handle,
+            byref(usage),
+            byref(req),
+            byref(blocks),
+            byref(prefetch),
+            byref(errors),
         )
         if status:
             self.cache.read_unlock()
@@ -147,6 +159,7 @@ class Core:
             "seq_cutoff_threshold": core_info.seq_cutoff_threshold,
             "usage": struct_to_dict(usage),
             "req": struct_to_dict(req),
+            "prefetch": struct_to_dict(prefetch),
             "blocks": struct_to_dict(blocks),
             "errors": struct_to_dict(errors),
         }
@@ -155,10 +168,11 @@ class Core:
         usage = UsageStats()
         req = RequestsStats()
         blocks = BlocksStats()
+        prefetch = PrefetchStats()
 
         self.cache.read_lock()
         status = self.cache.owner.lib.ocf_stats_collect_part_core(
-            self.handle, io_class_id, byref(usage), byref(req), byref(blocks)
+            self.handle, io_class_id, byref(usage), byref(req), byref(blocks), byref(prefetch)
         )
         self.cache.read_unlock()
 
@@ -169,6 +183,7 @@ class Core:
             "usage": struct_to_dict(usage),
             "req": struct_to_dict(req),
             "blocks": struct_to_dict(blocks),
+            "prefetch": struct_to_dict(prefetch),
         }
 
     def set_seq_cut_off_policy(self, policy: SeqCutOffPolicy):
@@ -239,9 +254,23 @@ lib.ocf_mngt_core_set_seq_cutoff_threshold.argtypes = [c_void_p, c_uint32]
 lib.ocf_mngt_core_set_seq_cutoff_threshold.restype = c_int
 lib.ocf_mngt_core_set_seq_detect_promotion_count.argtypes = [c_void_p, c_uint32]
 lib.ocf_mngt_core_set_seq_detect_promotion_count.restype = c_int
-lib.ocf_stats_collect_core.argtypes = [c_void_p, c_void_p, c_void_p, c_void_p, c_void_p]
+lib.ocf_stats_collect_core.argtypes = [
+    c_void_p,
+    c_void_p,
+    c_void_p,
+    c_void_p,
+    c_void_p,
+    c_void_p,
+]
 lib.ocf_stats_collect_core.restype = c_int
-lib.ocf_stats_collect_part_core.argtypes = [c_void_p, c_uint16, c_void_p, c_void_p, c_void_p]
+lib.ocf_stats_collect_part_core.argtypes = [
+    c_void_p,
+    c_uint16,
+    c_void_p,
+    c_void_p,
+    c_void_p,
+    c_void_p,
+]
 lib.ocf_stats_collect_part_core.restype = c_int
 lib.ocf_core_get_info.argtypes = [c_void_p, c_void_p]
 lib.ocf_core_get_info.restype = c_int

@@ -17,8 +17,9 @@ from pyocf.types.cache import (
     AcpParams,
     PromotionPolicy,
     NhitParams,
-    Prefetcher,
+    PrefetchPolicy,
     ReadaheadParams,
+    RegionParams,
 )
 from pyocf.types.core import Core
 from pyocf.types.data import Data
@@ -191,6 +192,11 @@ def test_reattach_preserves_policy_params(pyocf_ctx):
     readahead_params = {
         ReadaheadParams.THRESHOLD: 128 * 1024,
     }
+    region_params = {
+        RegionParams.SIZE: 64 * 1024,
+        RegionParams.COUNT: 4,
+        RegionParams.MAX_IO_SIZE: 64 * 1024,
+    }
 
     for param_id, value in alru_params.items():
         cache.set_cleaning_policy_param(CleaningPolicy.ALRU, param_id, value)
@@ -199,7 +205,9 @@ def test_reattach_preserves_policy_params(pyocf_ctx):
     for param_id, value in nhit_params.items():
         cache.set_promotion_policy_param(PromotionPolicy.NHIT, param_id, value)
     for param_id, value in readahead_params.items():
-        cache.set_prefetch_param(Prefetcher.READAHEAD, param_id, value)
+        cache.set_prefetch_param(PrefetchPolicy.READAHEAD, param_id, value)
+    for param_id, value in region_params.items():
+        cache.set_prefetch_param(PrefetchPolicy.REGION, param_id, value)
 
     cache.detach_device()
     cache.attach_device(cache_device, force=False)
@@ -211,7 +219,9 @@ def test_reattach_preserves_policy_params(pyocf_ctx):
     for param_id, value in nhit_params.items():
         assert cache.get_promotion_policy_param(PromotionPolicy.NHIT, param_id).value == value
     for param_id, value in readahead_params.items():
-        assert cache.get_prefetch_param(Prefetcher.READAHEAD, param_id) == value
+        assert cache.get_prefetch_param(PrefetchPolicy.READAHEAD, param_id) == value
+    for param_id, value in region_params.items():
+        assert cache.get_prefetch_param(PrefetchPolicy.REGION, param_id) == value
 
     cache.stop()
 

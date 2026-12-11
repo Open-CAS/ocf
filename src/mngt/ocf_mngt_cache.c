@@ -186,36 +186,35 @@ static void _ocf_mngt_cache_set_detached(ocf_cache_t cache);
 static void __init_partitions(ocf_cache_t cache)
 {
 	ocf_part_id_t i_part;
+	const char *name;
+	bool valid;
 
-	/* Init default partitions */
-	ENV_BUG_ON(ocf_mngt_add_partition_to_cache(cache,
-			OCF_IO_CLASS_UNCLASSIFIED,
-			OCF_IO_CLASS_UNCLASSIFIED_NAME, 0,
-			PARTITION_SIZE_MAX,
-			OCF_IO_CLASS_PRIO_LOWEST, true));
-
-	ENV_BUG_ON(ocf_mngt_add_partition_to_cache(cache,
-			OCF_IO_CLASS_PREFETCH,
-			OCF_IO_CLASS_PREFETCH_NAME, 0,
-			PARTITION_SIZE_MAX,
-			OCF_IO_CLASS_PRIO_LOWEST, true));
-
-	/* Add other partition to the cache and make it as dummy */
 	for (i_part = 0; i_part < OCF_USER_IO_CLASS_MAX; i_part++) {
 		env_refcnt_freeze(&cache->user_parts[i_part].cleaning.counter);
 
 		switch (i_part) {
 		case OCF_IO_CLASS_UNCLASSIFIED:
-		case OCF_IO_CLASS_PREFETCH:
-			continue;
+			name = OCF_IO_CLASS_UNCLASSIFIED_NAME;
+			valid = true;
+			break;
+		case OCF_IO_CLASS_PREFETCH_READAHEAD:
+			name = OCF_IO_CLASS_PREFETCH_READAHEAD_NAME;
+			valid = true;
+			break;
+		case OCF_IO_CLASS_PREFETCH_REGION:
+			name = OCF_IO_CLASS_PREFETCH_REGION_NAME;
+			valid = true;
+			break;
 		default:
+			/* Add other partitions to cache and make them dummy */
+			name = "Inactive";
+			valid = false;
 			break;
 		}
 
-		/* Init default Partition */
-		ENV_BUG_ON(ocf_mngt_add_partition_to_cache(cache, i_part,
-				"Inactive", 0, PARTITION_SIZE_MAX,
-				OCF_IO_CLASS_PRIO_LOWEST, false));
+		ENV_BUG_ON(ocf_mngt_add_partition_to_cache(cache, i_part, name,
+				0, PARTITION_SIZE_MAX, OCF_IO_CLASS_PRIO_LOWEST,
+				valid));
 	}
 }
 

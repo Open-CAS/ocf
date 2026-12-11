@@ -12,6 +12,7 @@
 #include "../utils/utils_user_part.h"
 #include "../ocf_lru.h"
 #include "../concurrency/ocf_metadata_concurrency.h"
+#include "../prefetch/ocf_prefetch_priv.h"
 #include "ocf_env.h"
 
 #define OCF_MNGT_IO_CLASS_DEBUG 0
@@ -144,8 +145,7 @@ static int _ocf_mngt_io_class_configure(ocf_cache_t cache,
 	if (!name[0])
 		return -OCF_ERR_INVAL;
 
-	if (part_id == OCF_IO_CLASS_UNCLASSIFIED ||
-			part_id == OCF_IO_CLASS_PREFETCH) {
+	if (part_id == OCF_IO_CLASS_UNCLASSIFIED || ocf_part_is_prefetch(part_id)) {
 		/* Special behavior for default partitions */
 
 		if (env_strncmp(name, OCF_IO_CLASS_NAME_MAX,
@@ -217,8 +217,7 @@ static void _ocf_mngt_io_class_remove(ocf_cache_t cache,
 
 	OCF_CHECK_NULL(cache->device);
 
-	if (part_id == OCF_IO_CLASS_UNCLASSIFIED ||
-			part_id == OCF_IO_CLASS_PREFETCH) {
+	if (part_id == OCF_IO_CLASS_UNCLASSIFIED || ocf_part_is_prefetch(part_id)) {
 		ocf_cache_log(cache, log_info,
 				"Cannot remove default IO class, "
 				"id: %u [ ERROR ]\n", part_id);
@@ -338,7 +337,7 @@ int ocf_mngt_cache_io_classes_configure(ocf_cache_t cache,
 		 */
 		if (!cfg->config[i].repart ||
 				part_id == OCF_IO_CLASS_UNCLASSIFIED ||
-				part_id == OCF_IO_CLASS_PREFETCH) {
+				ocf_part_is_prefetch(part_id)) {
 			continue;
 		}
 
