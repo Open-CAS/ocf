@@ -7,7 +7,9 @@
 
 from ctypes import c_uint64, c_uint32, Structure
 
-PF_ID_NUM = 1
+# Must match ocf_pf_num and ocf_pf_claim_num in ocf/inc/ocf_prefetch.h
+PF_ID_NUM = 2
+PF_CLAIM_NUM = 5
 
 class _Stat(Structure):
     _fields_ = [("value", c_uint64), ("fraction", c_uint64)]
@@ -84,10 +86,31 @@ class BlocksStats(Structure):
         ("pt_rd", _Stat),
         ("pt_wr", _Stat),
         ("pt_total", _Stat),
-        ("prefetch_core_rd", _Stat * PF_ID_NUM),
-        ("prefetch_cache_wr", _Stat * PF_ID_NUM),
+        ("prefetch_core_rd", _Stat),
+        ("prefetch_cache_wr", _Stat),
         ("cleaner_cache_rd", _Stat),
         ("cleaner_core_wr", _Stat),
+    ]
+
+
+class PrefetchPolicyStats(Structure):
+    _fields_ = [
+        ("core_rd", _Stat),
+        ("cache_wr", _Stat),
+        ("claimed", _Stat * PF_CLAIM_NUM),
+        ("evicted", _Stat),
+        ("outstanding", _Stat),
+        ("displaced", _Stat),
+        ("used_coverage", _Stat),
+        ("predicted_coverage", _Stat),
+        ("amplification", _Stat),
+    ]
+
+
+class PrefetchStats(Structure):
+    _fields_ = [
+        ("policy", PrefetchPolicyStats * PF_ID_NUM),
+        ("total", PrefetchPolicyStats),
     ]
 
 

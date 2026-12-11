@@ -32,5 +32,6 @@ class IoClassConfig(Structure):
 
 
 class IoClassesInfo(Structure):
-    MAX_IO_CLASSES = 34
+    # Must match OCF_USER_IO_CLASS_MAX in ocf/inc/ocf_def.h
+    MAX_IO_CLASSES = 35
     _fields_ = [("_config", IoClassConfig * MAX_IO_CLASSES)]

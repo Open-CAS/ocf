@@ -41,14 +41,15 @@ def setup_cache_core(pyocf_ctx, cache_line_size=CacheLineSize.DEFAULT):
 
 def get_prefetch_count(cache):
     stats = cache.get_stats()
-    return stats["req"]["prefetch"][0].value
+    return stats["req"]["prefetch"][PrefetchPolicy.READAHEAD]["value"]
 
 
 def get_prefetch_blocks(cache):
     stats = cache.get_stats()
+    pf = stats["prefetch"]["policy"][PrefetchPolicy.READAHEAD]
     return {
-        "core_rd": stats["block"]["prefetch_core_rd"][0].value,
-        "cache_wr": stats["block"]["prefetch_cache_wr"][0].value,
+        "core_rd": pf["core_rd"]["value"],
+        "cache_wr": pf["cache_wr"]["value"],
     }
 
 
@@ -253,9 +254,9 @@ def test_prefetch_readahead_io_class(pyocf_ctx, io_class, cls):
     for part_id in {0, io_class, PF_IO_CLASS}:
         stats = cache.get_ioclass_stats(part_id)
         occupancy = stats["usage"]["occupancy"]["value"]
-        pf_reqs = stats["req"]["prefetch"][0].value
-        pf_core_rd = stats["block"]["prefetch_core_rd"][0].value
-        pf_cache_wr = stats["block"]["prefetch_cache_wr"][0].value
+        pf_reqs = stats["req"]["prefetch"][PrefetchPolicy.READAHEAD]["value"]
+        pf_core_rd = stats["block"]["prefetch_core_rd"]["value"]
+        pf_cache_wr = stats["block"]["prefetch_cache_wr"]["value"]
 
         if part_id == PF_IO_CLASS:
             assert occupancy == prefetch_blocks, \

@@ -17,7 +17,7 @@ from pyocf.types.cache import (
     AcpParams,
     PromotionPolicy,
     NhitParams,
-    Prefetcher,
+    PrefetchPolicy,
     ReadaheadParams,
 )
 from pyocf.types.core import Core
@@ -199,7 +199,7 @@ def test_reattach_preserves_policy_params(pyocf_ctx):
     for param_id, value in nhit_params.items():
         cache.set_promotion_policy_param(PromotionPolicy.NHIT, param_id, value)
     for param_id, value in readahead_params.items():
-        cache.set_prefetch_param(Prefetcher.READAHEAD, param_id, value)
+        cache.set_prefetch_param(PrefetchPolicy.READAHEAD, param_id, value)
 
     cache.detach_device()
     cache.attach_device(cache_device, force=False)
@@ -211,7 +211,7 @@ def test_reattach_preserves_policy_params(pyocf_ctx):
     for param_id, value in nhit_params.items():
         assert cache.get_promotion_policy_param(PromotionPolicy.NHIT, param_id).value == value
     for param_id, value in readahead_params.items():
-        assert cache.get_prefetch_param(Prefetcher.READAHEAD, param_id) == value
+        assert cache.get_prefetch_param(PrefetchPolicy.READAHEAD, param_id) == value
 
     cache.stop()
 

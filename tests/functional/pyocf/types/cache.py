@@ -42,7 +42,13 @@ from .queue import Queue
 from .stats.cache import CacheInfo
 from .io import IoDir
 from .ioclass import IoClassesInfo, IoClassInfo
-from .stats.shared import UsageStats, RequestsStats, BlocksStats, ErrorsStats
+from .stats.shared import (
+    UsageStats,
+    RequestsStats,
+    BlocksStats,
+    PrefetchStats,
+    ErrorsStats,
+)
 from .ctx import OcfCtx
 from .volume import RamVolume, Volume
 
@@ -201,6 +207,7 @@ class NhitParams(IntEnum):
 
 class PrefetchPolicy(IntEnum):
     READAHEAD = 0
+    REGION = 1
 
     def __str__(self):
         return self.name
@@ -208,6 +215,15 @@ class PrefetchPolicy(IntEnum):
 
 class ReadaheadParams(IntEnum):
     THRESHOLD = 0
+
+    def __str__(self):
+        return self.name
+
+
+class RegionParams(IntEnum):
+    SIZE = 0
+    COUNT = 1
+    MAX_IO_SIZE = 2
 
     def __str__(self):
         return self.name
@@ -238,13 +254,6 @@ class AlruParams(IntEnum):
 class AcpParams(IntEnum):
     WAKE_UP_TIME = 0
     FLUSH_MAX_BUFFERS = 1
-
-    def __str__(self):
-        return self.name
-
-
-class Prefetcher(IntEnum):
-    READAHEAD = 0
 
     def __str__(self):
         return self.name
@@ -1143,7 +1152,7 @@ class Cache:
         cache_name = self.owner.lib.ocf_cache_get_name(self).decode("ascii")
 
         prefetch = []
-        for pf_id in Prefetcher:
+        for pf_id in PrefetchPolicy:
             if cache_info.prefetch_mask & (1 << pf_id):
                 prefetch += [pf_id]
 
@@ -1181,6 +1190,7 @@ class Cache:
         usage = UsageStats()
         req = RequestsStats()
         block = BlocksStats()
+        prefetch = PrefetchStats()
         errors = ErrorsStats()
 
         self.read_lock()
@@ -1188,7 +1198,12 @@ class Cache:
         conf = self.get_conf()
 
         status = self.owner.lib.ocf_stats_collect_cache(
-            self.cache_handle, byref(usage), byref(req), byref(block), byref(errors)
+            self.cache_handle,
+            byref(usage),
+            byref(req),
+            byref(block),
+            byref(prefetch),
+            byref(errors),
         )
 
         self.read_unlock()
@@ -1201,6 +1216,7 @@ class Cache:
             "block": struct_to_dict(block),
             "req": struct_to_dict(req),
             "usage": struct_to_dict(usage),
+            "prefetch": struct_to_dict(prefetch),
             "errors": struct_to_dict(errors),
         }
 
@@ -1208,11 +1224,17 @@ class Cache:
         usage = UsageStats()
         req = RequestsStats()
         block = BlocksStats()
+        prefetch = PrefetchStats()
 
         self.read_lock()
 
         status = self.owner.lib.ocf_stats_collect_part_cache(
-            self.cache_handle, io_class_id, byref(usage), byref(req), byref(block)
+            self.cache_handle,
+            io_class_id,
+            byref(usage),
+            byref(req),
+            byref(block),
+            byref(prefetch),
         )
 
         self.read_unlock()
@@ -1224,6 +1246,7 @@ class Cache:
             "usage": struct_to_dict(usage),
             "block": struct_to_dict(block),
             "req": struct_to_dict(req),
+            "prefetch": struct_to_dict(prefetch),
         }
 
     def reset_stats(self):
@@ -1357,11 +1380,13 @@ lib.ocf_stats_collect_cache.argtypes = [
     c_void_p,
     c_void_p,
     c_void_p,
+    c_void_p,
 ]
 lib.ocf_stats_collect_cache.restype = c_int
 lib.ocf_stats_collect_part_cache.argtypes = [
     c_void_p,
     c_uint16,
+    c_void_p,
     c_void_p,
     c_void_p,
     c_void_p,
