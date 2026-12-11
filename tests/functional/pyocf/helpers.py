@@ -44,3 +44,15 @@ def get_composite_volume_type_id():
 def is_block_size_4k():
     lib = OcfLib.getInstance()
     return bool(lib.ocf_is_block_size_4k())
+
+
+def stats_struct_sizes():
+    """Sizes of the C statistics structs, to check the ctypes mirrors against."""
+    lib = OcfLib.getInstance()
+    return {
+        "usage": int(lib.ocf_sizeof_stats_usage()),
+        "requests": int(lib.ocf_sizeof_stats_requests()),
+        "blocks": int(lib.ocf_sizeof_stats_blocks()),
+        "prefetch": int(lib.ocf_sizeof_stats_prefetch()),
+        "errors": int(lib.ocf_sizeof_stats_errors()),
+    }
