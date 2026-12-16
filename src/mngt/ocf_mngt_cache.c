@@ -507,7 +507,7 @@ static void _ocf_mngt_load_add_cores(ocf_pipeline_t pipeline,
 		core->added = true;
 		core->volume.cache = cache;
 
-		if (ocf_mngt_core_init_front_volume(core))
+		if (core->opened && ocf_mngt_core_init_front_volume(core))
 			goto err;
 
 		core->counters =
