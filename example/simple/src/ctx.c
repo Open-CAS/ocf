@@ -1,5 +1,6 @@
 /*
  * Copyright(c) 2019-2021 Intel Corporation
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
@@ -9,6 +10,7 @@
 #include "data.h"
 #include "volume.h"
 #include "ctx.h"
+#include "timer_thread.h"
 
 #define PAGE_SIZE 4096
 
@@ -138,31 +140,6 @@ static void ctx_data_secure_erase(ctx_data_t *ctx_data)
 }
 
 /*
- * Initialize cleaner thread. Cleaner thread is left non-implemented,
- * to keep this example as simple as possible.
- */
-static int ctx_cleaner_init(ocf_cleaner_t c)
-{
-	return 0;
-}
-
-/*
- * Kick cleaner thread. Cleaner thread is left non-implemented,
- * to keep this example as simple as possible.
- */
-static void ctx_cleaner_kick(ocf_cleaner_t c)
-{
-}
-
-/*
- * Stop cleaner thread. Cleaner thread is left non-implemented, to keep
- * this example as simple as possible.
- */
-static void ctx_cleaner_stop(ocf_cleaner_t c)
-{
-}
-
-/*
  * Function prividing interface for printing to log used by OCF internals.
  * It can handle differently messages at varous log levels.
  */
@@ -207,9 +184,8 @@ static int ctx_logger_dump_stack(ocf_logger_t logger)
  * This structure describes context config, containing simple context info
  * and pointers to ops callbacks. Ops are splitted into few categories:
  * - data ops, providing context specific data handing interface,
- * - cleaner ops, providing interface to start and stop clener thread,
- * - metadata updater ops, providing interface for starting, stoping
- *   and kicking metadata updater thread.
+ * - timer ops, providing a one-shot timer that runs OCF background
+ *   services (like the cleaner) when they are due,
  * - logger ops, providing interface for text message logging
  */
 static const struct ocf_ctx_config ctx_cfg = {
@@ -228,10 +204,10 @@ static const struct ocf_ctx_config ctx_cfg = {
 			.secure_erase = ctx_data_secure_erase,
 		},
 
-		.cleaner = {
-			.init = ctx_cleaner_init,
-			.kick = ctx_cleaner_kick,
-			.stop = ctx_cleaner_stop,
+		.timer = {
+			.init = timer_thread_init,
+			.set = timer_thread_set,
+			.stop = timer_thread_stop,
 		},
 
 		.logger = {

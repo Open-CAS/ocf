@@ -17,7 +17,7 @@ from pyocf.types.data import Data, DataOps
 from pyocf.types.ctx import OcfCtx
 from pyocf.types.logger import DefaultLogger, LogLevel
 from pyocf.ocf import OcfLib
-from pyocf.types.cleaner import Cleaner
+from pyocf.types.timer import Timer
 from pyocf.types.io import IoDir, Sync
 from pyocf.types.shared import OcfCompletion
 
@@ -73,7 +73,7 @@ def test_secure_erase_simple_io_read_misses(cache_mode):
         b"Security tests ctx",
         DefaultLogger(LogLevel.WARN),
         DataCopyTracer,
-        Cleaner,
+        Timer,
     )
 
     ctx.register_volume_type(RamVolume)
@@ -144,7 +144,7 @@ def test_secure_erase_simple_io_cleaning():
         b"Security tests ctx",
         DefaultLogger(LogLevel.WARN),
         DataCopyTracer,
-        Cleaner,
+        Timer,
     )
 
     ctx.register_volume_type(RamVolume)

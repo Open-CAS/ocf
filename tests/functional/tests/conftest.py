@@ -20,6 +20,7 @@ from pyocf.types.ctx import OcfCtx
 from pyocf.helpers import get_composite_volume_type_id
 from pyocf.types.volume import Volume
 from pyocf.time import reset_time
+from pyocf.types.timer import Timer
 import warnings
 
 default_registered_volumes = [RamVolume, ErrorDevice, CacheVolume, CoreVolume, ReplicatedVolume]
@@ -114,3 +115,12 @@ def pytest_addoption(parser):
 @pytest.fixture
 def debug_log(request):
     return request.config.getoption("--debug-log")
+
+
+@pytest.fixture()
+def manual_timer():
+    """The timers of the caches fire only when the test runs them, see
+    Timer.run()."""
+    Timer.set_manual(True)
+    yield
+    Timer.set_manual(False)

@@ -1,5 +1,6 @@
 /*
  * Copyright(c) 2012-2021 Intel Corporation
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
@@ -14,7 +15,6 @@
 //<tested_file_path>src/cleaning/cleaning.c</tested_file_path>
 //<tested_function>ocf_cleaner_run</tested_function>
 //<functions_to_leave>
-//ocf_cleaner_set_cmpl
 //</functions_to_leave>
 
 
@@ -49,12 +49,6 @@ int __wrap_ocf_cleaning_perform_cleaning(struct ocf_cache *cache, ocf_cleaner_en
 	return mock();
 }
 
-
-ocf_cache_t __wrap_ocf_cleaner_get_cache(ocf_cleaner_t c)
-{
-	function_called();
-	return mock_ptr_type(struct ocf_cache*);
-}
 
 bool __wrap_ocf_mngt_cache_is_locked(ocf_cache_t cache)
 {
@@ -96,7 +90,7 @@ bool __wrap_ocf_cache_is_standby(ocf_cache_t cache)
         return false;
 }
 
-static void cleaner_complete(ocf_cleaner_t cleaner, uint32_t interval)
+void __wrap_ocf_timer_event_set(struct ocf_timer_event *event, uint32_t ms)
 {
 	function_called();
 }
@@ -120,10 +114,8 @@ static void ocf_cleaner_run_test01(void **state)
 	cache = test_malloc(sizeof(*cache));
 	cache->conf_meta = test_malloc(sizeof(struct ocf_superblock_config));
 	cache->conf_meta->cleaning_policy_type = ocf_cleaning_alru;
+	cache->mngt_queue = (ocf_queue_t)0xdeadbeef;
 
-
-	expect_function_call(__wrap_ocf_cleaner_get_cache);
-	will_return(__wrap_ocf_cleaner_get_cache, cache);
 
 	expect_function_call(__wrap_env_bit_test);
 	will_return(__wrap_env_bit_test, 1);
@@ -140,9 +132,7 @@ static void ocf_cleaner_run_test01(void **state)
 	expect_function_call(__wrap_ocf_cleaning_perform_cleaning);
 	will_return(__wrap_ocf_cleaning_perform_cleaning, 0);
 
-	ocf_cleaner_set_cmpl(&cache->cleaner, cleaner_complete);
-
-	ocf_cleaner_run(&cache->cleaner, 0xdeadbeef);
+	ocf_cleaner_run(&cache->cleaner.event);
 
 	/* Release allocated memory if allocated with test_* functions */
 
