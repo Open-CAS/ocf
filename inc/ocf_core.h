@@ -236,4 +236,44 @@ void ocf_core_set_priv(ocf_core_t core, void *priv);
  */
 void *ocf_core_get_priv(ocf_core_t core);
 
+/**
+ * @brief Completion of a core checkpoint request
+ *
+ * @param[in] core Core
+ * @param[in] priv Private data of the request
+ * @param[in] error 0 when all the data written to the core before the request
+ *		was issued is on the core volume, error code otherwise
+ */
+typedef void (*ocf_core_checkpoint_end_t)(ocf_core_t core, void *priv,
+		int error);
+
+#define OCF_CHECKPOINT_DURATION_MAX (24 * 60 * 60)
+
+/**
+ * @brief Make the data written to the core so far durable on the core volume
+ *
+ * Run background flush of data that was dirty at the moment of the call.
+ * The operation runs adaptively over given period of time, maintaining
+ * constant throughput to the core device. Unlike a management flush, it does
+ * not prevent a new dirty data.
+ *
+ * There is one checkpoint per core. A new request while one is in progress
+ * takes a new checkpoint that replaces it - all its requests complete when
+ * the new one is flushed.
+ *
+ * The checkpoint is independent of management flush or cleaning policy.
+ *
+ * @param[in] core Core
+ * @param[in] duration Target duration of the flush in seconds
+ *		<0-OCF_CHECKPOINT_DURATION_MAX>, 0 to flush as fast as possible
+ * @param[in] cmpl Completion callback, called exactly once if the request
+ *		is started
+ * @param[in] priv Private data of the completion callback
+ *
+ * @retval 0 Checkpoint started
+ * @retval Non-zero Checkpoint not started
+ */
+int ocf_core_checkpoint(ocf_core_t core, uint32_t duration,
+		ocf_core_checkpoint_end_t cmpl, void *priv);
+
 #endif /* __OCF_CORE_H__ */
