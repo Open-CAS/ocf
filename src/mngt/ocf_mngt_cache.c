@@ -1641,6 +1641,8 @@ static void _ocf_mngt_init_handle_error(ocf_ctx_t ctx,
 	if (params->flags.cache_locked)
 		ocf_mngt_cache_unlock(cache);
 
+	ocf_mngt_cache_lock_deinit(cache);
+
 	for (i = 0; i < OCF_USER_IO_CLASS_MAX; i++)
 		env_refcnt_deinit(&cache->user_parts[i].cleaning.counter);
 
@@ -1648,8 +1650,6 @@ static void _ocf_mngt_init_handle_error(ocf_ctx_t ctx,
 	env_refcnt_deinit(&cache->refcnt.metadata);
 	env_refcnt_deinit(&cache->refcnt.dirty);
 	env_refcnt_deinit(&cache->refcnt.cache);
-
-	ocf_mngt_cache_lock_deinit(cache);
 
 	if (params->flags.metadata_inited)
 		ocf_metadata_deinit(cache);
