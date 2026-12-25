@@ -1052,7 +1052,8 @@ metadata_refcnt_err:
 dirty_refcnt_err:
 	env_refcnt_deinit(&cache->refcnt.cache);
 lock_init_err:
-	ocf_mngt_cache_lock_deinit(cache);
+	ocf_async_lock_deinit(&cache->lock);
+	env_refcnt_deinit(&cache->refcnt.lock);
 alloc_err:
 	env_vfree(cache);
 
