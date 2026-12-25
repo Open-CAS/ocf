@@ -2454,8 +2454,11 @@ static void _ocf_mngt_cache_dealloc(void *priv)
 	ocf_checkpointer_deinit(cache);
 	ocf_timer_deinit(cache);
 
-	if (!cache->metadata.is_volatile)
+	if (!cache->metadata.is_volatile) {
+		env_rmutex_lock(&ctx->lock);
 		ocf_metadata_io_close(ctx);
+		env_rmutex_unlock(&ctx->lock);
+	}
 
 	env_refcnt_deinit(&cache->refcnt.lock);
 	env_refcnt_deinit(&cache->refcnt.cache);
