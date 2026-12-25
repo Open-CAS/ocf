@@ -1643,6 +1643,7 @@ static void _ocf_mngt_init_handle_error(ocf_ctx_t ctx,
 		ocf_mngt_cache_unlock(cache);
 
 	ocf_mngt_cache_lock_deinit(cache);
+	env_refcnt_deinit(&cache->refcnt.lock);
 
 	for (i = 0; i < OCF_USER_IO_CLASS_MAX; i++)
 		env_refcnt_deinit(&cache->user_parts[i].cleaning.counter);
@@ -2456,6 +2457,7 @@ static void _ocf_mngt_cache_dealloc(void *priv)
 	if (!cache->metadata.is_volatile)
 		ocf_metadata_io_close(ctx);
 
+	env_refcnt_deinit(&cache->refcnt.lock);
 	env_refcnt_deinit(&cache->refcnt.cache);
 	env_refcnt_deinit(&cache->refcnt.dirty);
 	env_refcnt_deinit(&cache->refcnt.metadata);
