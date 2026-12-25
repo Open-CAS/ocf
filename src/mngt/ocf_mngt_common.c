@@ -329,7 +329,6 @@ static void _ocf_mngt_cache_lock_deinit(void *priv)
 
 	ocf_async_lock_deinit(&cache->lock);
 	env_refcnt_dec(&cache->refcnt.cache);
-	env_refcnt_deinit(&cache->refcnt.lock);
 }
 
 void ocf_mngt_cache_lock_deinit(ocf_cache_t cache)
