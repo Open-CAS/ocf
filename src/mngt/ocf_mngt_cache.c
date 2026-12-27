@@ -3828,21 +3828,14 @@ int ocf_mngt_cache_get_dirty_limit_policy(ocf_cache_t cache,
 
 int ocf_mngt_cache_promotion_set_policy(ocf_cache_t cache, ocf_promotion_t type)
 {
-	int result;
-
 	if (ocf_cache_is_standby(cache))
 		return -OCF_ERR_CACHE_STANDBY;
 
 	if (!ocf_cache_is_device_attached(cache))
 		return -OCF_ERR_CACHE_DETACHED;
 
-	ocf_metadata_start_exclusive_access(&cache->metadata_lock);
-
-	result = ocf_promotion_set_policy(cache->promotion_policy, type);
-
-	ocf_metadata_end_exclusive_access(&cache->metadata_lock);
-
-	return result;
+	/* Takes the metadata lock after preparing the new policy */
+	return ocf_promotion_set_policy(cache->promotion_policy, type);
 }
 
 int ocf_mngt_cache_promotion_get_policy(ocf_cache_t cache, ocf_promotion_t *type)

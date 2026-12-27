@@ -34,7 +34,8 @@ void ocf_metadata_sparse_cache_line(struct ocf_cache *cache,
 		ocf_cache_line_t cache_line);
 
 int ocf_metadata_sparse_range(struct ocf_cache *cache, int core_id,
-			uint64_t start_byte, uint64_t end_byte);
+			uint64_t start_byte, uint64_t end_byte,
+			uint32_t *bucket, uint32_t count);
 
 int ocf_metadata_detach_cline_range(ocf_cache_t cache, ocf_cache_line_t begin,
 		ocf_cache_line_t end);

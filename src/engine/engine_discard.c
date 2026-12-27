@@ -51,8 +51,9 @@ static void _ocf_discard_finish_step(struct ocf_request *req)
 	req->discard.handled += req->bytes;
 
 	if (req->discard.handled < req->discard.bytes) {
+		/* Behind the waiting requests, not before all of them */
 		ocf_queue_push_req_cb(req, _ocf_discard_step,
-				OCF_QUEUE_ALLOW_SYNC | OCF_QUEUE_PRIO_HIGH);
+				OCF_QUEUE_ALLOW_SYNC);
 	} else if (!req->cache->metadata.is_volatile) {
 		ocf_queue_push_req_cb(req, _ocf_discard_flush_cache,
 				OCF_QUEUE_ALLOW_SYNC | OCF_QUEUE_PRIO_HIGH);
@@ -225,8 +226,7 @@ static void _ocf_discard_core_complete(struct ocf_request *req, int error)
 		return;
 	}
 
-	ocf_queue_push_req_cb(req, _ocf_discard_step,
-			OCF_QUEUE_ALLOW_SYNC | OCF_QUEUE_PRIO_HIGH);
+	ocf_queue_push_req_cb(req, _ocf_discard_step, OCF_QUEUE_ALLOW_SYNC);
 }
 
 static int _ocf_discard_core(struct ocf_request *req)

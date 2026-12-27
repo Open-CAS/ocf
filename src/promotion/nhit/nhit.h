@@ -1,5 +1,6 @@
 /*
  * Copyright(c) 2019-2021 Intel Corporation
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
@@ -13,7 +14,9 @@
 
 void nhit_setup(ocf_cache_t cache);
 
-ocf_error_t nhit_init(ocf_cache_t cache);
+ocf_error_t nhit_pre_init(ocf_cache_t cache, void **ctx);
+
+void nhit_init(ocf_promotion_policy_t policy, void *ctx);
 
 void nhit_deinit(ocf_promotion_policy_t policy);
 

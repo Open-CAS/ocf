@@ -1,5 +1,6 @@
 /*
  * Copyright(c) 2012-2021 Intel Corporation
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "ocf/ocf.h"
@@ -25,7 +26,8 @@ static int _ocf_realloc_with_cp(void **mem, size_t size, size_t count,
 			void *new_mem;
 
 			if (alloc_size > OCF_REALLOC_K_MAX)
-				new_mem = env_vzalloc(alloc_size);
+				new_mem = env_vzalloc_flags(alloc_size,
+						ENV_MEM_NOIO);
 			else
 				new_mem = env_zalloc(alloc_size, ENV_MEM_NOIO);
 

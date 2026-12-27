@@ -63,12 +63,8 @@ static int _ocf_prefetch_read_do(struct ocf_request *req)
 	}
 
 	if (req->info.dirty_any) {
-		ocf_hb_req_prot_lock_rd(req);
-
-		/* Request is dirty need to clean request */
-		ocf_engine_clean(req);
-
-		ocf_hb_req_prot_unlock_rd(req);
+		ocf_req_unlock(c, req);
+		req->complete(req, 0);
 		return 0;
 	}
 
