@@ -130,7 +130,7 @@ struct ocf_request *ocf_req_new_cleaner(ocf_cache_t cache, ocf_queue_t queue,
 	if (unlikely(ocf_queue_is_mngt(queue))) {
 		req = env_zalloc(sizeof(*req) + ocf_req_sizeof_map(count) +
 				ocf_req_sizeof_alock_status(count),
-				ENV_MEM_NORMAL);
+				ENV_MEM_NOIO);
 		is_mngt = true;
 	} else {
 		req = env_mpool_new(cache->owner->resources.req, count);
