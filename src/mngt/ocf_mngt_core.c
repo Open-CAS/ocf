@@ -126,6 +126,9 @@ struct ocf_cache_add_core_context {
 		bool volume_inited : 1;
 		bool volume_opened : 1;
 		bool clean_pol_added : 1;
+		bool seq_detect_inited : 1;
+		bool seq_cutoff_inited : 1;
+		bool prefetch_inited : 1;
 		bool counters_allocated : 1;
 	} flags;
 };
@@ -160,9 +163,14 @@ static void _ocf_mngt_cache_add_core_handle_error(
 	if (context->flags.clean_pol_added)
 		ocf_cleaning_remove_core(cache, core_id);
 
-	ocf_prefetch_deinit(cache, core);
-	ocf_core_seq_cutoff_deinit(core);
-	ocf_core_seq_detect_deinit(core);
+	if (context->flags.prefetch_inited)
+		ocf_prefetch_deinit(cache, core);
+
+	if (context->flags.seq_cutoff_inited)
+		ocf_core_seq_cutoff_deinit(core);
+
+	if (context->flags.seq_detect_inited)
+		ocf_core_seq_detect_deinit(core);
 
 	if (context->flags.volume_opened)
 		ocf_volume_close(volume);
@@ -475,6 +483,8 @@ static void ocf_mngt_cache_add_core_insert(ocf_pipeline_t pipeline,
 	if (result)
 		OCF_PL_FINISH_RET(pipeline, result);
 
+	context->flags.seq_detect_inited = true;
+
 	/*
 	 * Set default cache parameters for sequential - must be done
 	 * before consumer registration to ensure correct policy state
@@ -491,7 +501,10 @@ static void ocf_mngt_cache_add_core_insert(ocf_pipeline_t pipeline,
 
 	/* Register seq detect consumers for default config */
 	ocf_core_seq_cutoff_init(core);
+	context->flags.seq_cutoff_inited = true;
+
 	ocf_prefetch_init(cache, core);
+	context->flags.prefetch_inited = true;
 
 	/* When adding new core to cache, allocate stat counters */
 	core->counters =
