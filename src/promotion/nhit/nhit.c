@@ -39,7 +39,7 @@ static uint64_t nhit_sizeof(ocf_cache_t cache)
 	return size;
 }
 
-ocf_error_t nhit_init(ocf_cache_t cache)
+ocf_error_t nhit_pre_init(ocf_cache_t cache, void **ctx_out)
 {
 	struct nhit_policy_context *ctx;
 	int result = 0;
@@ -69,9 +69,7 @@ ocf_error_t nhit_init(ocf_cache_t cache)
 	if (result)
 		goto dealloc_ctx;
 
-	cache->promotion_policy->ctx = ctx;
-	cache->promotion_policy->config =
-		(void *) &cache->conf_meta->promotion[ocf_promotion_nhit].data;
+	*ctx_out = ctx;
 
 	return 0;
 
@@ -80,6 +78,15 @@ dealloc_ctx:
 exit:
 	ocf_cache_log(cache, log_err, "Error initializing nhit promotion policy\n");
 	return result;
+}
+
+void nhit_init(ocf_promotion_policy_t policy, void *ctx)
+{
+	ocf_cache_t cache = policy->owner;
+
+	policy->ctx = ctx;
+	policy->config =
+		(void *) &cache->conf_meta->promotion[ocf_promotion_nhit].data;
 }
 
 void nhit_deinit(ocf_promotion_policy_t policy)

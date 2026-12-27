@@ -1,9 +1,11 @@
 /*
  * Copyright(c) 2019-2021 Intel Corporation
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
 #include "../metadata/metadata.h"
+#include "../concurrency/ocf_metadata_concurrency.h"
 
 #include "promotion.h"
 #include "ops.h"
@@ -16,6 +18,7 @@ struct promotion_policy_ops ocf_promotion_policies[ocf_promotion_max] = {
 	[ocf_promotion_nhit] = {
 		.name = "nhit",
 		.setup = nhit_setup,
+		.pre_init = nhit_pre_init,
 		.init = nhit_init,
 		.deinit = nhit_deinit,
 		.set_param = nhit_set_param,
@@ -29,6 +32,7 @@ ocf_error_t ocf_promotion_init(ocf_cache_t cache, ocf_promotion_t type)
 {
 	ocf_promotion_policy_t policy;
 	ocf_error_t result = 0;
+	void *ctx = NULL;
 
 	ENV_BUG_ON(type >= ocf_promotion_max);
 
@@ -42,8 +46,11 @@ ocf_error_t ocf_promotion_init(ocf_cache_t cache, ocf_promotion_t type)
 		(void *)&cache->conf_meta->promotion[type].data;
 	cache->promotion_policy = policy;
 
-	if (ocf_promotion_policies[type].init)
-		result = ocf_promotion_policies[type].init(cache);
+	if (ocf_promotion_policies[type].pre_init)
+		result = ocf_promotion_policies[type].pre_init(cache, &ctx);
+
+	if (!result && ocf_promotion_policies[type].init)
+		ocf_promotion_policies[type].init(policy, ctx);
 
 	if (result) {
 		env_vfree(cache->promotion_policy);
@@ -78,6 +85,7 @@ ocf_error_t ocf_promotion_set_policy(ocf_promotion_policy_t policy,
 	ocf_error_t result = 0;
 	ocf_cache_t cache = policy->owner;
 	ocf_promotion_t prev_policy;
+	void *ctx = NULL;
 
 	if (type >= ocf_promotion_max)
 		return -OCF_ERR_INVAL;
@@ -90,6 +98,17 @@ ocf_error_t ocf_promotion_set_policy(ocf_promotion_policy_t policy,
 		return 0;
 	}
 
+	if (ocf_promotion_policies[type].pre_init)
+		result = ocf_promotion_policies[type].pre_init(cache, &ctx);
+
+	if (result) {
+		ocf_cache_log(cache, log_err,
+				"Error switching to new promotion policy\n");
+		return result;
+	}
+
+	ocf_metadata_start_exclusive_access(&cache->metadata_lock);
+
 	if (ocf_promotion_policies[prev_policy].deinit)
 		ocf_promotion_policies[prev_policy].deinit(policy);
 
@@ -97,22 +116,14 @@ ocf_error_t ocf_promotion_set_policy(ocf_promotion_policy_t policy,
 	policy->type = type;
 
 	if (ocf_promotion_policies[type].init)
-		result = ocf_promotion_policies[type].init(cache);
+		ocf_promotion_policies[type].init(policy, ctx);
 
-	if (result) {
-		ocf_cache_log(cache, log_err,
-				"Error switching to new promotion policy\n");
-		ocf_cache_log(cache, log_err,
-				"Falling back to 'always' promotion policy\n");
-		cache->conf_meta->promotion_policy_type = ocf_promotion_always;
-		policy->type = ocf_promotion_always;
-	} else {
-		ocf_cache_log(cache, log_info,
-				"Switched to '%s' promotion policy\n",
-				ocf_promotion_policies[type].name);
-	}
+	ocf_metadata_end_exclusive_access(&cache->metadata_lock);
 
-	return result;
+	ocf_cache_log(cache, log_info, "Switched to '%s' promotion policy\n",
+			ocf_promotion_policies[type].name);
+
+	return 0;
 }
 
 ocf_error_t ocf_promotion_set_param(ocf_cache_t cache, ocf_promotion_t type,

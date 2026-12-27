@@ -1,5 +1,6 @@
 /*
  * Copyright(c) 2019-2021 Intel Corporation
+ * Copyright(c) 2026 Unvertical
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
@@ -27,8 +28,13 @@ struct promotion_policy_ops {
 	void (*setup)(ocf_cache_t cache);
 		/*!< initialize promotion policy default config */
 
-	ocf_error_t (*init)(ocf_cache_t cache);
-		/*!< Allocate and initialize promotion policy */
+	ocf_error_t (*pre_init)(ocf_cache_t cache, void **ctx);
+		/*!< Allocate and prepare promotion policy context, called
+		 * without the metadata lock
+		 */
+
+	void (*init)(ocf_promotion_policy_t policy, void *ctx);
+		/*!< Initialize promotion policy with the prepared context */
 
 	void (*deinit)(ocf_promotion_policy_t policy);
 		/*!< Deinit and free promotion policy */
