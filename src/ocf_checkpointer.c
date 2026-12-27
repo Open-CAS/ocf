@@ -800,9 +800,6 @@ int ocf_core_checkpoint(ocf_core_t core, uint32_t duration,
 	if (ocf_cache_is_detached(cache))
 		return -OCF_ERR_CACHE_DETACHED;
 
-	if (!ocf_cache_is_running(cache))
-		return -OCF_ERR_CACHE_NOT_AVAIL;
-
 	if (!core->opened)
 		return -OCF_ERR_CORE_NOT_AVAIL;
 
