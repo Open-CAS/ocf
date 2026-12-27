@@ -162,6 +162,12 @@ void ocf_pipeline_next(ocf_pipeline_t pipeline)
 	ocf_queue_push_req(pipeline->req, OCF_QUEUE_PRIO_HIGH);
 }
 
+void ocf_pipeline_repeat(ocf_pipeline_t pipeline)
+{
+	pipeline->step--;
+	ocf_queue_push_req(pipeline->req, 0);
+}
+
 void ocf_pipeline_rollback(ocf_pipeline_t pipeline, int error)
 {
 	pipeline->rollback = true;

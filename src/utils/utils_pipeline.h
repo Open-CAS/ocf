@@ -190,6 +190,9 @@ void ocf_pipeline_destroy(ocf_pipeline_t pipeline);
 
 void ocf_pipeline_next(ocf_pipeline_t pipeline);
 
+/* Run the current single step again, after the other queued requests */
+void ocf_pipeline_repeat(ocf_pipeline_t pipeline);
+
 void ocf_pipeline_rollback(ocf_pipeline_t pipeline, int error);
 
 void ocf_pipeline_finish(ocf_pipeline_t pipeline, int error);

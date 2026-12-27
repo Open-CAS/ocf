@@ -104,6 +104,8 @@ struct ocf_mngt_cache_flush_context {
 	struct {
 		uint64_t end_byte;
 		uint64_t core_id;
+		uint32_t bucket;
+		bool busy;
 	} purge;
 
 	/* context for the flush sweeps */
@@ -806,18 +808,30 @@ void ocf_mngt_core_flush(ocf_core_t core,
 	ocf_pipeline_next(context->pipeline);
 }
 
+#define OCF_MNGT_INVALIDATE_STEP_BUCKETS (1 << 16)
+
 static void _ocf_mngt_cache_invalidate(ocf_pipeline_t pipeline, void *priv,
 		ocf_pipeline_arg_t arg)
 {
 	struct ocf_mngt_cache_flush_context *context = priv;
 	ocf_cache_t cache = context->cache;
+	uint32_t buckets;
 	int result;
 
-	ocf_metadata_start_exclusive_access(&cache->metadata_lock);
 	result = ocf_metadata_sparse_range(cache, context->purge.core_id, 0,
-			context->purge.end_byte);
-	ocf_metadata_end_exclusive_access(&cache->metadata_lock);
+			context->purge.end_byte, &context->purge.bucket,
+			OCF_MNGT_INVALIDATE_STEP_BUCKETS);
+	if (result == -OCF_ERR_AGAIN)
+		context->purge.busy = true;
 
+	/* In portions, for checkpoints and the like to run in between */
+	buckets = ocf_metadata_hash_entries(&cache->metadata);
+	if (context->purge.bucket < buckets) {
+		ocf_pipeline_repeat(context->pipeline);
+		return;
+	}
+
+	result = context->purge.busy ? -OCF_ERR_AGAIN : 0;
 	OCF_PL_NEXT_ON_SUCCESS_RET(context->pipeline, result);
 }
 
@@ -924,6 +938,8 @@ void ocf_mngt_cache_purge(ocf_cache_t cache,
 	context->end = ocf_metadata_line_count(&cache->metadata);
 	context->purge.core_id = OCF_CORE_ID_INVALID;
 	context->purge.end_byte = ~0ULL;
+	context->purge.bucket = 0;
+	context->purge.busy = false;
 
 	ocf_pipeline_next(context->pipeline);
 }
@@ -1030,6 +1046,8 @@ void ocf_mngt_core_purge(ocf_core_t core,
 	context->op = purge_core;
 	context->purge.core_id = core_id;
 	context->purge.end_byte = core_size ?: ~0ULL;
+	context->purge.bucket = 0;
+	context->purge.busy = false;
 	context->core = core;
 
 	ocf_pipeline_next(context->pipeline);
