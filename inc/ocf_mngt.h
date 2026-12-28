@@ -747,10 +747,12 @@ typedef void (*ocf_mngt_cache_flush_end_t)(ocf_cache_t cache,
  * @brief Flush data from given cache
  *
  * @param[in] cache Cache handle
+ * @param[in] interruptible Whether ocf_mngt_cache_flush_interrupt() can
+ *		interrupt it
  * @param[in] cmpl Completion callback
  * @param[in] priv Completion callback context
  */
-void ocf_mngt_cache_flush(ocf_cache_t cache,
+void ocf_mngt_cache_flush(ocf_cache_t cache, bool interruptible,
 		ocf_mngt_cache_flush_end_t cmpl, void *priv);
 
 /**
@@ -811,10 +813,12 @@ typedef void (*ocf_mngt_core_flush_end_t)(ocf_core_t core,
  * @brief Flush data to given core
  *
  * @param[in] core Core handle
+ * @param[in] interruptible Whether ocf_mngt_cache_flush_interrupt() can
+ *		interrupt it
  * @param[in] cmpl Completion callback
  * @param[in] priv Completion callback context
  */
-void ocf_mngt_core_flush(ocf_core_t core,
+void ocf_mngt_core_flush(ocf_core_t core, bool interruptible,
 		ocf_mngt_core_flush_end_t cmpl, void *priv);
 
 /**
@@ -831,10 +835,12 @@ typedef void (*ocf_mngt_cache_purge_end_t)(ocf_cache_t cache,
  * @brief Purge data from given cache
  *
  * @param[in] cache Cache handle
+ * @param[in] interruptible Whether ocf_mngt_cache_flush_interrupt() can
+ *		interrupt it
  * @param[in] cmpl Completion callback
  * @param[in] priv Completion callback context
  */
-void ocf_mngt_cache_purge(ocf_cache_t cache,
+void ocf_mngt_cache_purge(ocf_cache_t cache, bool interruptible,
 		ocf_mngt_cache_purge_end_t cmpl, void *priv);
 
 /**
@@ -876,14 +882,17 @@ typedef void (*ocf_mngt_core_purge_end_t)(ocf_core_t core,
  * @brief Purge data to given core
  *
  * @param[in] core Core handle
+ * @param[in] interruptible Whether ocf_mngt_cache_flush_interrupt() can
+ *		interrupt it
  * @param[in] cmpl Completion callback
  * @param[in] priv Completion callback context
  */
-void ocf_mngt_core_purge(ocf_core_t core,
+void ocf_mngt_core_purge(ocf_core_t core, bool interruptible,
 		ocf_mngt_core_purge_end_t cmpl, void *priv);
 
 /**
- * @brief Interrupt existing flushing of cache or core
+ * @brief Interrupt the flush or purge of cache or core in progress, if it was
+ *	started as interruptible
  *
  * @param[in] cache Cache instance
  */

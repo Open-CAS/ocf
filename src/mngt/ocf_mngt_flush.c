@@ -81,6 +81,8 @@ struct ocf_mngt_cache_flush_context {
 
 	struct env_refcnt *dirty_refcnt;
 
+	bool interruptible;
+
 	/* management operation identifier */
 	enum {
 		flush_cache = 0,
@@ -346,7 +348,7 @@ static void _ocf_mngt_flush_portion_end(void *private_data, int error)
 
 	env_atomic_cmpxchg(&fsc->error, 0, error);
 
-	if (cache->flushing_interrupted) {
+	if (context->interruptible && cache->flushing_interrupted) {
 		first_interrupt = !env_atomic_cmpxchg(
 				&fsc->interrupt_seen, 0, 1);
 		if (first_interrupt) {
@@ -665,7 +667,7 @@ static struct ocf_pipeline_properties _ocf_mngt_cache_flush_pipeline_properties 
 	},
 };
 
-void ocf_mngt_cache_flush(ocf_cache_t cache,
+void ocf_mngt_cache_flush(ocf_cache_t cache, bool interruptible,
 		ocf_mngt_cache_flush_end_t cmpl, void *priv)
 {
 	ocf_pipeline_t pipeline;
@@ -709,6 +711,7 @@ void ocf_mngt_cache_flush(ocf_cache_t cache,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = flush_cache;
+	context->interruptible = interruptible;
 	context->begin = 0;
 	context->end = ocf_metadata_line_count(&cache->metadata);
 
@@ -758,7 +761,7 @@ struct ocf_pipeline_properties _ocf_mngt_core_flush_pipeline_properties = {
 	},
 };
 
-void ocf_mngt_core_flush(ocf_core_t core,
+void ocf_mngt_core_flush(ocf_core_t core, bool interruptible,
 		ocf_mngt_core_flush_end_t cmpl, void *priv)
 {
 	ocf_pipeline_t pipeline;
@@ -803,6 +806,7 @@ void ocf_mngt_core_flush(ocf_core_t core,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = flush_core;
+	context->interruptible = interruptible;
 	context->core = core;
 
 	ocf_pipeline_next(context->pipeline);
@@ -901,7 +905,7 @@ struct ocf_pipeline_properties _ocf_mngt_cache_purge_pipeline_properties = {
 	},
 };
 
-void ocf_mngt_cache_purge(ocf_cache_t cache,
+void ocf_mngt_cache_purge(ocf_cache_t cache, bool interruptible,
 		ocf_mngt_cache_purge_end_t cmpl, void *priv)
 {
 	ocf_pipeline_t pipeline;
@@ -934,6 +938,7 @@ void ocf_mngt_cache_purge(ocf_cache_t cache,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = purge_cache;
+	context->interruptible = interruptible;
 	context->begin = 0;
 	context->end = ocf_metadata_line_count(&cache->metadata);
 	context->purge.core_id = OCF_CORE_ID_INVALID;
@@ -987,6 +992,7 @@ void ocf_mngt_cache_detach_cline_range(ocf_cache_t cache,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = purge_cache;
+	context->interruptible = true;
 
 	ocf_pipeline_next(context->pipeline);
 }
@@ -1003,7 +1009,7 @@ struct ocf_pipeline_properties _ocf_mngt_core_purge_pipeline_properties = {
 	},
 };
 
-void ocf_mngt_core_purge(ocf_core_t core,
+void ocf_mngt_core_purge(ocf_core_t core, bool interruptible,
 		ocf_mngt_core_purge_end_t cmpl, void *priv)
 {
 	ocf_pipeline_t pipeline;
@@ -1044,6 +1050,7 @@ void ocf_mngt_core_purge(ocf_core_t core,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = purge_core;
+	context->interruptible = interruptible;
 	context->purge.core_id = core_id;
 	context->purge.end_byte = core_size ?: ~0ULL;
 	context->purge.bucket = 0;
