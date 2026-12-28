@@ -434,3 +434,29 @@ def test_checkpoint_core_write_error(pyocf_ctx):
     run_until(cache, checkpoint.done.is_set)
 
     assert checkpoint.error != 0
+
+
+def test_checkpoint_core_write_error_flushes_the_rest(pyocf_ctx):
+    """A failed write to the core fails the checkpoint, but doesn't stop it: the
+    rest of the dirty data gets to the core and only the cleaning requests with
+    a failed write, up to 1024 lines each, stay dirty."""
+    core_device = ErrorDevice(RamVolume(S.from_MiB(100)), data_only=True, armed=False)
+    cache, queue, [(core, device, vol)] = start(core_device=core_device)
+    line = int(CacheLineSize.LINE_4KiB)
+    # Every other line, so that each is written to the core on its own
+    written = {}
+    for addr in range(0, S.from_MiB(40).B, 2 * line):
+        written[addr] = write_random(vol, queue, addr, line)
+    bad = {0, 2 * line * 100, 2 * line * 3000}
+    core_device.set_mapping(bad)
+    core_device.arm()
+
+    checkpoint = core.checkpoint()
+    run_until(cache, checkpoint.done.is_set)
+
+    assert checkpoint.error != 0
+    assert len(bad) <= dirty_lines(core) <= len(bad) * 1024
+
+    core_device.disarm()
+    cache.flush()
+    assert on_core(core_device.vol, written, line)

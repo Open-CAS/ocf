@@ -50,7 +50,7 @@ struct flush_sweeps_context {
 	/* slices of the hash table, swept concurrently */
 	struct flush_sweep *sweeps;
 	uint32_t num;
-	/* shared error for all concurrent sweeps */
+	/* first error of all concurrent sweeps */
 	env_atomic error;
 	/* number of sweeps in progress, plus one while starting them */
 	env_atomic count;
@@ -80,6 +80,12 @@ struct ocf_mngt_cache_flush_context {
 	} flags;
 
 	struct env_refcnt *dirty_refcnt;
+
+	bool interruptible;
+	/* Set by ocf_mngt_cache_flush_interrupt() under flush_lock */
+	bool interrupted;
+
+	struct list_head flush_wait;
 
 	/* management operation identifier */
 	enum {
@@ -117,14 +123,20 @@ static void _ocf_mngt_begin_flush(ocf_pipeline_t pipeline, void *priv,
 {
 	struct ocf_mngt_cache_flush_context *context = priv;
 	ocf_cache_t cache = context->cache;
-	int result;
 
-	/* FIXME: need mechanism for async waiting for outstanding flushes to
-	 * finish */
-	result = env_mutex_trylock(&cache->flush_mutex);
-	if (result)
-		OCF_PL_FINISH_RET(pipeline, -OCF_ERR_FLUSH_IN_PROGRESS);
-	context->flags.lock = true;
+	if (!context->flags.lock) {
+		env_spinlock_lock(&cache->flush_lock);
+		if (cache->flush_running) {
+			/* Resumed by _ocf_mngt_flush_leave() */
+			list_add_tail(&context->flush_wait,
+					&cache->flush_waiters);
+			env_spinlock_unlock(&cache->flush_lock);
+			return;
+		}
+		cache->flush_running = context;
+		env_spinlock_unlock(&cache->flush_lock);
+		context->flags.lock = true;
+	}
 
 	if (context->op == flush_core || context->op == purge_core)
 		context->dirty_refcnt = &context->core->dirty_refcnt;
@@ -346,7 +358,7 @@ static void _ocf_mngt_flush_portion_end(void *private_data, int error)
 
 	env_atomic_cmpxchg(&fsc->error, 0, error);
 
-	if (cache->flushing_interrupted) {
+	if (context->interrupted) {
 		first_interrupt = !env_atomic_cmpxchg(
 				&fsc->interrupt_seen, 0, 1);
 		if (first_interrupt) {
@@ -357,7 +369,8 @@ static void _ocf_mngt_flush_portion_end(void *private_data, int error)
 		}
 	}
 
-	if (env_atomic_read(&fsc->error)) {
+	/* Not on an error: the rest of the data still gets to the core */
+	if (env_atomic_read(&fsc->interrupt_seen)) {
 		_ocf_mngt_flush_sweep_complete(sweep);
 		return;
 	}
@@ -401,10 +414,8 @@ static int _ocf_mngt_flush_sweep_step(struct ocf_request *req)
 
 	sweep->ticks1 = env_get_tick_count();
 
-	ocf_metadata_start_exclusive_access(&cache->metadata_lock);
 	ocf_cleaner_do_flush_data_async(cache, sweep->data, sweep->count,
 			&sweep->attribs);
-	ocf_metadata_end_exclusive_access(&cache->metadata_lock);
 
 	return 0;
 }
@@ -614,8 +625,28 @@ static void _ocf_mngt_cache_flush(ocf_pipeline_t pipeline, void *priv,
 {
 	struct ocf_mngt_cache_flush_context *context = priv;
 
-	context->cache->flushing_interrupted = 0;
 	_ocf_mngt_flush_all_cores(context, _ocf_mngt_flush_all_cores_complete);
+}
+
+static void _ocf_mngt_flush_leave(
+		struct ocf_mngt_cache_flush_context *context)
+{
+	ocf_cache_t cache = context->cache;
+	struct ocf_mngt_cache_flush_context *next = NULL;
+
+	env_spinlock_lock(&cache->flush_lock);
+	if (!list_empty(&cache->flush_waiters)) {
+		next = list_first_entry(&cache->flush_waiters,
+				struct ocf_mngt_cache_flush_context,
+				flush_wait);
+		list_del(&next->flush_wait);
+		next->flags.lock = true;
+	}
+	cache->flush_running = next;
+	env_spinlock_unlock(&cache->flush_lock);
+
+	if (next)
+		ocf_pipeline_repeat(next->pipeline);
 }
 
 static void _ocf_mngt_flush_finish(ocf_pipeline_t pipeline, void *priv,
@@ -633,7 +664,7 @@ static void _ocf_mngt_flush_finish(ocf_pipeline_t pipeline, void *priv,
 		env_refcnt_unfreeze(context->dirty_refcnt);
 
 	if (context->flags.lock)
-		env_mutex_unlock(&cache->flush_mutex);
+		_ocf_mngt_flush_leave(context);
 
 	switch (context->op) {
 	case flush_cache:
@@ -665,7 +696,7 @@ static struct ocf_pipeline_properties _ocf_mngt_cache_flush_pipeline_properties 
 	},
 };
 
-void ocf_mngt_cache_flush(ocf_cache_t cache,
+void ocf_mngt_cache_flush(ocf_cache_t cache, bool interruptible,
 		ocf_mngt_cache_flush_end_t cmpl, void *priv)
 {
 	ocf_pipeline_t pipeline;
@@ -709,6 +740,7 @@ void ocf_mngt_cache_flush(ocf_cache_t cache,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = flush_cache;
+	context->interruptible = interruptible;
 	context->begin = 0;
 	context->end = ocf_metadata_line_count(&cache->metadata);
 
@@ -743,7 +775,6 @@ static void _ocf_mngt_core_flush(ocf_pipeline_t pipeline, void *priv,
 	else if (context->op == purge_core)
 		ocf_cache_log(cache, log_info, "Purging core\n");
 
-	context->cache->flushing_interrupted = 0;
 	_ocf_mngt_flush_core(context, _ocf_mngt_flush_core_complete);
 }
 
@@ -758,7 +789,7 @@ struct ocf_pipeline_properties _ocf_mngt_core_flush_pipeline_properties = {
 	},
 };
 
-void ocf_mngt_core_flush(ocf_core_t core,
+void ocf_mngt_core_flush(ocf_core_t core, bool interruptible,
 		ocf_mngt_core_flush_end_t cmpl, void *priv)
 {
 	ocf_pipeline_t pipeline;
@@ -803,6 +834,7 @@ void ocf_mngt_core_flush(ocf_core_t core,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = flush_core;
+	context->interruptible = interruptible;
 	context->core = core;
 
 	ocf_pipeline_next(context->pipeline);
@@ -901,7 +933,7 @@ struct ocf_pipeline_properties _ocf_mngt_cache_purge_pipeline_properties = {
 	},
 };
 
-void ocf_mngt_cache_purge(ocf_cache_t cache,
+void ocf_mngt_cache_purge(ocf_cache_t cache, bool interruptible,
 		ocf_mngt_cache_purge_end_t cmpl, void *priv)
 {
 	ocf_pipeline_t pipeline;
@@ -934,6 +966,7 @@ void ocf_mngt_cache_purge(ocf_cache_t cache,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = purge_cache;
+	context->interruptible = interruptible;
 	context->begin = 0;
 	context->end = ocf_metadata_line_count(&cache->metadata);
 	context->purge.core_id = OCF_CORE_ID_INVALID;
@@ -987,6 +1020,7 @@ void ocf_mngt_cache_detach_cline_range(ocf_cache_t cache,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = purge_cache;
+	context->interruptible = true;
 
 	ocf_pipeline_next(context->pipeline);
 }
@@ -1003,7 +1037,7 @@ struct ocf_pipeline_properties _ocf_mngt_core_purge_pipeline_properties = {
 	},
 };
 
-void ocf_mngt_core_purge(ocf_core_t core,
+void ocf_mngt_core_purge(ocf_core_t core, bool interruptible,
 		ocf_mngt_core_purge_end_t cmpl, void *priv)
 {
 	ocf_pipeline_t pipeline;
@@ -1044,6 +1078,7 @@ void ocf_mngt_core_purge(ocf_core_t core,
 	context->priv = priv;
 	context->cache = cache;
 	context->op = purge_core;
+	context->interruptible = interruptible;
 	context->purge.core_id = core_id;
 	context->purge.end_byte = core_size ?: ~0ULL;
 	context->purge.bucket = 0;
@@ -1055,13 +1090,32 @@ void ocf_mngt_core_purge(ocf_core_t core,
 
 void ocf_mngt_cache_flush_interrupt(ocf_cache_t cache)
 {
+	struct ocf_mngt_cache_flush_context *context, *tmp;
+	struct list_head interrupted;
+
 	OCF_CHECK_NULL(cache);
 
 	if (ocf_cache_is_standby(cache))
 		return;
 
 	ocf_cache_log(cache, log_alert, "Flushing interrupt\n");
-	cache->flushing_interrupted = 1;
+
+	INIT_LIST_HEAD(&interrupted);
+	env_spinlock_lock(&cache->flush_lock);
+	if (cache->flush_running && cache->flush_running->interruptible)
+		cache->flush_running->interrupted = true;
+	list_for_each_entry_safe(context, tmp, &cache->flush_waiters,
+			flush_wait) {
+		if (context->interruptible)
+			list_move_tail(&context->flush_wait, &interrupted);
+	}
+	env_spinlock_unlock(&cache->flush_lock);
+
+	list_for_each_entry_safe(context, tmp, &interrupted, flush_wait) {
+		list_del(&context->flush_wait);
+		ocf_pipeline_finish(context->pipeline,
+				-OCF_ERR_FLUSHING_INTERRUPTED);
+	}
 }
 
 struct ocf_mngt_cache_set_cleaning_context

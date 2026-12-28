@@ -52,6 +52,8 @@ struct ocf_core_checkpoint_state {
 
 	ocf_cache_line_t mark_bucket;
 	uint32_t left;
+	/* first error of the pass, reported once it ends */
+	int error;
 
 	ocf_checkpoint_order order;
 	uint32_t buckets;

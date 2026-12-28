@@ -966,7 +966,8 @@ static int _ocf_mngt_init_new_cache(struct ocf_cache_mngt_init_params *params,
 		goto cleaning_refcnt_err;
 	}
 
-	if (env_mutex_init(&cache->flush_mutex)) {
+	INIT_LIST_HEAD(&cache->flush_waiters);
+	if (env_spinlock_init(&cache->flush_lock)) {
 		ocf_log(params->ctx, log_err,
 				"Failed to allocate cache %s flush lock\n",
 				new_cache_name);
@@ -1037,7 +1038,7 @@ timer_err:
 metadata_lock_err:
 	env_spinlock_destroy(&cache->io_queues_lock);
 mutex_err:
-	env_mutex_destroy(&cache->flush_mutex);
+	env_spinlock_destroy(&cache->flush_lock);
 lock_err:
 	ocf_mngt_cache_unlock(cache);
 cleaning_refcnt_err:
@@ -1637,7 +1638,7 @@ static void _ocf_mngt_init_handle_error(ocf_ctx_t ctx,
 
 	env_spinlock_destroy(&cache->io_queues_lock);
 
-	env_mutex_destroy(&cache->flush_mutex);
+	env_spinlock_destroy(&cache->flush_lock);
 
 	if (params->flags.cache_locked)
 		ocf_mngt_cache_unlock(cache);
@@ -2484,7 +2485,7 @@ static void ocf_mngt_cache_remove(ocf_ctx_t ctx, ocf_cache_t cache)
 
 	env_spinlock_destroy(&cache->io_queues_lock);
 
-	env_mutex_destroy(&cache->flush_mutex);
+	env_spinlock_destroy(&cache->flush_lock);
 
 	/* Remove cache from the list */
 	env_rmutex_lock(&ctx->lock);
@@ -4064,7 +4065,8 @@ static void ocf_mngt_cache_detach_flush(ocf_pipeline_t pipeline,
 	struct ocf_mngt_cache_unplug_context *context = priv;
 	ocf_cache_t cache = context->cache;
 
-	ocf_mngt_cache_flush(cache, ocf_mngt_cache_detach_flush_cmpl, context);
+	ocf_mngt_cache_flush(cache, true, ocf_mngt_cache_detach_flush_cmpl,
+			context);
 }
 
 static void ocf_mngt_cache_detach_stop_cache_io(ocf_pipeline_t pipeline,

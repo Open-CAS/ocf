@@ -216,6 +216,7 @@ static void _ocf_checkpoint_check_done(ocf_core_t core)
 	struct list_head list;
 	unsigned long flags;
 	bool done = false;
+	int error = 0;
 
 	INIT_LIST_HEAD(&list);
 
@@ -225,11 +226,12 @@ static void _ocf_checkpoint_check_done(ocf_core_t core)
 		done = true;
 		_ocf_checkpoint_take_waiters(state, &list);
 		state->active = false;
+		error = state->error;
 	}
 	env_spinlock_unlock_irqrestore(&state->lock, flags);
 
 	if (done)
-		_ocf_checkpoint_complete(&list, 0);
+		_ocf_checkpoint_complete(&list, error);
 }
 
 static void _ocf_checkpoint_step_done(ocf_core_t core, uint32_t interval)
@@ -390,6 +392,7 @@ static int _ocf_checkpoint_mark_step(struct ocf_request *req)
 		state->mark_bucket = 0;
 		state->deadline = state->next_deadline;
 		state->left = 0;
+		state->error = 0;
 	}
 	marking = state->marking;
 	env_spinlock_unlock_irqrestore(&state->lock, flags);
@@ -536,52 +539,42 @@ static void _ocf_checkpoint_collect(ocf_core_t core)
 	}
 }
 
-static void _ocf_checkpoint_fail(ocf_core_t core, int error)
-{
-	struct ocf_core_checkpoint_state *state = &core->checkpoint;
-	struct list_head list;
-	unsigned long flags;
-
-	INIT_LIST_HEAD(&list);
-
-	env_spinlock_lock_irqsave(&state->lock, flags);
-	if (state->active) {
-		_ocf_checkpoint_take_waiters(state, &list);
-		state->requested = false;
-		state->active = false;
-	}
-	env_spinlock_unlock_irqrestore(&state->lock, flags);
-
-	_ocf_checkpoint_complete(&list, error);
-}
-
 static void _ocf_checkpoint_portion_end(void *priv, int error)
 {
 	ocf_core_t core = priv;
 	ocf_cache_t cache = ocf_core_get_cache(core);
 	struct ocf_core_checkpoint_state *state = &core->checkpoint;
+	unsigned long flags;
 	uint64_t busy;
+	bool first = false;
 
 	busy = env_get_tick_count() - state->ticks;
 
 	if (error) {
-		ocf_core_log(core, log_err, "Checkpoint flush failed: %d\n",
-				error);
-		_ocf_checkpoint_fail(core, error);
-	} else {
-		if (state->paced) {
-			_ocf_checkpoint_pace_portion_done(&state->pace,
-					env_get_tick_count(), state->count,
-					busy, state->left,
-					cache->conf_meta->checkpoint_target);
-			state->portion = _ocf_checkpoint_pace_portion(
-					&state->pace);
-		} else {
-			state->portion = _ocf_checkpoint_unpaced_portion(
-					cache, state->portion, busy);
+		env_spinlock_lock_irqsave(&state->lock, flags);
+		if (!state->error) {
+			state->error = error;
+			first = true;
 		}
-		_ocf_checkpoint_check_done(core);
+		env_spinlock_unlock_irqrestore(&state->lock, flags);
+
+		if (first) {
+			ocf_core_log(core, log_err,
+					"Checkpoint flush failed: %d\n", error);
+		}
 	}
+
+	if (state->paced) {
+		_ocf_checkpoint_pace_portion_done(&state->pace,
+				env_get_tick_count(), state->count,
+				busy, state->left,
+				cache->conf_meta->checkpoint_target);
+		state->portion = _ocf_checkpoint_pace_portion(&state->pace);
+	} else {
+		state->portion = _ocf_checkpoint_unpaced_portion(
+				cache, state->portion, busy);
+	}
+	_ocf_checkpoint_check_done(core);
 
 	_ocf_checkpoint_step_next(core);
 }
@@ -630,10 +623,8 @@ static int _ocf_checkpoint_sweep_step(struct ocf_request *req)
 
 	state->ticks = env_get_tick_count();
 
-	ocf_metadata_start_exclusive_access(&cache->metadata_lock);
 	ocf_cleaner_do_flush_data_async(cache, state->data, state->count,
 			&attribs);
-	ocf_metadata_end_exclusive_access(&cache->metadata_lock);
 
 	return 0;
 }
@@ -702,6 +693,7 @@ static int _ocf_checkpoint_init_core(ocf_cache_t cache, ocf_core_t core)
 	state->active = false;
 	state->stopped = false;
 	state->left = 0;
+	state->error = 0;
 	state->buckets = 0;
 	state->swept = 0;
 	state->data = NULL;

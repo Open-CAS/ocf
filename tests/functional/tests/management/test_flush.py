@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
+from ctypes import c_int, c_void_p
 import os
 import random
 
@@ -12,11 +13,11 @@ import pytest
 from pyocf.utils import Size as S
 from pyocf.types.cache import Cache, CacheMode, CleaningPolicy
 from pyocf.types.core import Core
-from pyocf.types.volume import RamVolume, TraceDevice, Volume
+from pyocf.types.volume import ErrorDevice, RamVolume, TraceDevice, Volume
 from pyocf.types.volume_core import CoreVolume
 from pyocf.types.data import Data
 from pyocf.types.io import IoDir, Sync
-from pyocf.types.shared import CacheLineSize
+from pyocf.types.shared import CacheLineSize, OcfCompletion, OcfError, OcfErrorCode
 from pyocf.rio import Rio, ReadWrite
 
 
@@ -142,6 +143,45 @@ def test_flush_more_than_one_portion(pyocf_ctx, cls):
     assert cache.get_stats()["usage"]["occupancy"]["value"] > 0, "flush does not invalidate"
     # md5() of the exported object closes it - last
     assert core_device.md5() == vol.md5()
+
+
+def test_flush_core_write_error(pyocf_ctx):
+    """
+    A failed write to the core fails the flush, but doesn't stop it: the rest
+    of the dirty data, also behind the failed lines, gets to the core and only
+    the cleaning requests with a failed write, up to 1024 lines each, stay dirty.
+    """
+    cache = Cache.start_on_device(
+        RamVolume(S.from_MiB(100)), cache_mode=CacheMode.WB, metadata_volatile=True
+    )
+    core_device = ErrorDevice(RamVolume(S.from_MiB(100)), data_only=True, armed=False)
+    core = Core.using_device(core_device)
+    cache.add_core(core)
+    cache.set_cleaning_policy(CleaningPolicy.NOP)
+    vol = CoreVolume(core)
+    vol.open()
+    queue = cache.get_default_queue()
+    line = int(CacheLineSize.LINE_4KiB)
+
+    # Every other line, so that each is written to the core on its own
+    written = {}
+    for addr in range(0, S.from_MiB(40).B, 2 * line):
+        written[addr] = write_random(vol, queue, addr, line)
+    bad = {0, 2 * line * 100, 2 * line * 3000}
+    core_device.set_mapping(bad)
+    core_device.arm()
+
+    with pytest.raises(OcfError):
+        cache.flush()
+
+    dirty = dirty_bytes(cache.get_stats())
+    assert S(len(bad) * line) <= dirty <= S(len(bad) * 1024 * line)
+
+    core_device.disarm()
+    cache.flush()
+    data = core_device.vol.get_bytes()
+    for addr, content in written.items():
+        assert data[addr : addr + line] == content
 
 
 def test_flush_interleaved_cores(pyocf_ctx):
@@ -303,5 +343,142 @@ def test_flush_merges_contiguous_lines(pyocf_ctx):
     core_bytes = core_ram.get_bytes()
     for addr, size in ranges:
         assert core_bytes[addr : addr + size] == contents[addr]
+
+    cache.stop()
+
+
+class HeldWritesDevice(TraceDevice):
+    def __init__(self, vol, uuid=None):
+        super().__init__(vol, uuid=uuid)
+        self.hold = False
+        self.held = []
+
+    def do_forward_io(self, token, rw, addr, nbytes, offset):
+        if self.hold and rw == IoDir.WRITE:
+            self.held.append((token, rw, addr, nbytes, offset))
+            return
+        super().do_forward_io(token, rw, addr, nbytes, offset)
+
+    def release(self):
+        self.hold = False
+        held, self.held = self.held, []
+        for args in held:
+            self.vol.do_forward_io(*args)
+
+
+def test_flush_queue(pyocf_ctx):
+    """
+    Flushes started while another one runs wait for it and run in the order
+    they were started; the interrupt ends only the interruptible ones waiting
+    """
+    pyocf_ctx.register_volume_type(HeldWritesDevice)
+
+    cache = Cache.start_on_device(
+        RamVolume(S.from_MiB(50)), cache_mode=CacheMode.WB, metadata_volatile=True
+    )
+    devices = [HeldWritesDevice(RamVolume(S.from_MiB(100))) for _ in range(2)]
+    cores = [Core.using_device(device, name=f"core{i}") for i, device in enumerate(devices)]
+    for core in cores:
+        cache.add_core(core)
+    cache.set_cleaning_policy(CleaningPolicy.NOP)
+
+    queue = cache.get_default_queue()
+    for core in cores:
+        Rio().target(CoreVolume(core)).bs(S.from_KiB(4)).readwrite(
+            ReadWrite.WRITE
+        ).size(S.from_MiB(10)).run([queue])
+
+    order = []
+    devices[0].hold = True
+    cache.write_lock()
+
+    first = OcfCompletion(
+        [("core", c_void_p), ("priv", c_void_p), ("error", c_int)],
+        callback=lambda c: order.append("first"),
+    )
+    cache.owner.lib.ocf_mngt_core_flush(cores[0].handle, False, first, None)
+    while not devices[0].held:
+        first.wait(0.01)
+
+    second = OcfCompletion(
+        [("core", c_void_p), ("priv", c_void_p), ("error", c_int)],
+        callback=lambda c: order.append("second"),
+    )
+    cache.owner.lib.ocf_mngt_core_flush(cores[1].handle, False, second, None)
+    interruptible = OcfCompletion(
+        [("cache", c_void_p), ("priv", c_void_p), ("error", c_int)],
+        callback=lambda c: order.append("interruptible"),
+    )
+    cache.owner.lib.ocf_mngt_cache_flush(cache.cache_handle, True, interruptible, None)
+
+    assert not second.wait(0.5)
+    assert not interruptible.completed()
+
+    cache.owner.lib.ocf_mngt_cache_flush_interrupt(cache.cache_handle)
+    assert interruptible.wait(5)
+    assert (
+        OcfErrorCode(abs(interruptible.results["error"]))
+        == OcfErrorCode.OCF_ERR_FLUSHING_INTERRUPTED
+    )
+    assert not first.completed() and not second.completed()
+
+    devices[0].release()
+    assert first.wait(30) and second.wait(30)
+    cache.write_unlock()
+
+    assert order == ["interruptible", "first", "second"]
+    assert first.results["error"] == 0
+    assert second.results["error"] == 0
+    assert cache.get_stats()["usage"]["dirty"]["value"] == 0
+
+    cache.stop()
+
+
+def test_flush_concurrent_writes(pyocf_ctx):
+    """
+    Writes to the lines a flush has collected, before and while it flushes
+    them, end up on the core with their last data
+    """
+    block = int(S.from_KiB(4))
+    blocks = 5120
+    cache = Cache.start_on_device(
+        RamVolume(S.from_MiB(50)), cache_mode=CacheMode.WB, metadata_volatile=True
+    )
+    core_ram = RamVolume(S.from_MiB(100))
+    core = Core.using_device(core_ram)
+    cache.add_core(core)
+    cache.set_cleaning_policy(CleaningPolicy.NOP)
+
+    vol = CoreVolume(core)
+    queue = cache.get_default_queue()
+    expected = {}
+
+    def write(i):
+        expected[i] = os.urandom(block)
+        io = vol.new_io(queue, i * block, block, IoDir.WRITE, 0, 0)
+        io.set_data(Data.from_bytes(expected[i]))
+        assert int(Sync(io).submit().results["err"]) == 0
+
+    vol.open()
+    for i in range(blocks):
+        write(i)
+
+    cache.write_lock()
+    flushed = OcfCompletion([("cache", c_void_p), ("priv", c_void_p), ("error", c_int)])
+    cache.owner.lib.ocf_mngt_cache_flush(cache.cache_handle, False, flushed, None)
+    rewrites = 0
+    while not flushed.completed():
+        write(random.randrange(blocks))
+        rewrites += 1
+    cache.write_unlock()
+    assert flushed.results["error"] == 0
+    assert rewrites > 0
+
+    cache.flush()
+    vol.close()
+
+    core_bytes = core_ram.get_bytes()
+    for i, content in expected.items():
+        assert core_bytes[i * block : (i + 1) * block] == content, f"block {i}"
 
     cache.stop()
