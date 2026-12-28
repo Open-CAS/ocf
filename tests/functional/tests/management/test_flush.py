@@ -12,11 +12,11 @@ import pytest
 from pyocf.utils import Size as S
 from pyocf.types.cache import Cache, CacheMode, CleaningPolicy
 from pyocf.types.core import Core
-from pyocf.types.volume import RamVolume, TraceDevice, Volume
+from pyocf.types.volume import ErrorDevice, RamVolume, TraceDevice, Volume
 from pyocf.types.volume_core import CoreVolume
 from pyocf.types.data import Data
 from pyocf.types.io import IoDir, Sync
-from pyocf.types.shared import CacheLineSize
+from pyocf.types.shared import CacheLineSize, OcfError
 from pyocf.rio import Rio, ReadWrite
 
 
@@ -142,6 +142,45 @@ def test_flush_more_than_one_portion(pyocf_ctx, cls):
     assert cache.get_stats()["usage"]["occupancy"]["value"] > 0, "flush does not invalidate"
     # md5() of the exported object closes it - last
     assert core_device.md5() == vol.md5()
+
+
+def test_flush_core_write_error(pyocf_ctx):
+    """
+    A failed write to the core fails the flush, but doesn't stop it: the rest
+    of the dirty data, also behind the failed lines, gets to the core and only
+    the cleaning requests with a failed write, up to 1024 lines each, stay dirty.
+    """
+    cache = Cache.start_on_device(
+        RamVolume(S.from_MiB(100)), cache_mode=CacheMode.WB, metadata_volatile=True
+    )
+    core_device = ErrorDevice(RamVolume(S.from_MiB(100)), data_only=True, armed=False)
+    core = Core.using_device(core_device)
+    cache.add_core(core)
+    cache.set_cleaning_policy(CleaningPolicy.NOP)
+    vol = CoreVolume(core)
+    vol.open()
+    queue = cache.get_default_queue()
+    line = int(CacheLineSize.LINE_4KiB)
+
+    # Every other line, so that each is written to the core on its own
+    written = {}
+    for addr in range(0, S.from_MiB(40).B, 2 * line):
+        written[addr] = write_random(vol, queue, addr, line)
+    bad = {0, 2 * line * 100, 2 * line * 3000}
+    core_device.set_mapping(bad)
+    core_device.arm()
+
+    with pytest.raises(OcfError):
+        cache.flush()
+
+    dirty = dirty_bytes(cache.get_stats())
+    assert S(len(bad) * line) <= dirty <= S(len(bad) * 1024 * line)
+
+    core_device.disarm()
+    cache.flush()
+    data = core_device.vol.get_bytes()
+    for addr, content in written.items():
+        assert data[addr : addr + line] == content
 
 
 def test_flush_interleaved_cores(pyocf_ctx):

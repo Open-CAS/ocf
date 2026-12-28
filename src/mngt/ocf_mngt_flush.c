@@ -50,7 +50,7 @@ struct flush_sweeps_context {
 	/* slices of the hash table, swept concurrently */
 	struct flush_sweep *sweeps;
 	uint32_t num;
-	/* shared error for all concurrent sweeps */
+	/* first error of all concurrent sweeps */
 	env_atomic error;
 	/* number of sweeps in progress, plus one while starting them */
 	env_atomic count;
@@ -359,7 +359,8 @@ static void _ocf_mngt_flush_portion_end(void *private_data, int error)
 		}
 	}
 
-	if (env_atomic_read(&fsc->error)) {
+	/* Not on an error: the rest of the data still gets to the core */
+	if (env_atomic_read(&fsc->interrupt_seen)) {
 		_ocf_mngt_flush_sweep_complete(sweep);
 		return;
 	}
