@@ -746,6 +746,9 @@ typedef void (*ocf_mngt_cache_flush_end_t)(ocf_cache_t cache,
 /**
  * @brief Flush data from given cache
  *
+ * Flushes and purges of the cache and its cores run one at a time, in the
+ * order they are started.
+ *
  * @param[in] cache Cache handle
  * @param[in] interruptible Whether ocf_mngt_cache_flush_interrupt() can
  *		interrupt it
@@ -892,7 +895,7 @@ void ocf_mngt_core_purge(ocf_core_t core, bool interruptible,
 
 /**
  * @brief Interrupt the flush or purge of cache or core in progress, if it was
- *	started as interruptible
+ *	started as interruptible, and end the interruptible ones waiting
  *
  * @param[in] cache Cache instance
  */

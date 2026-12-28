@@ -42,6 +42,8 @@ struct ocf_cache_device {
 	struct ocf_superblock_runtime *runtime_meta;
 };
 
+struct ocf_mngt_cache_flush_context;
+
 struct ocf_cache {
 	char name[OCF_CACHE_NAME_SIZE];
 
@@ -99,7 +101,11 @@ struct ocf_cache {
 	env_atomic pending_read_misses_list_count;
 
 	env_atomic flush_in_progress;
-	env_mutex flush_mutex;
+
+	/* The flush running and the flushes waiting, in order */
+	env_spinlock flush_lock;
+	struct ocf_mngt_cache_flush_context *flush_running;
+	struct list_head flush_waiters;
 
 	bool no_dirty;
 
@@ -126,12 +132,6 @@ struct ocf_cache {
 	} backfill;
 
 	void *priv;
-
-	/*
-	 * Most of the time this variable is set to 0, unless user requested
-	 * interruption of flushing process.
-	 */
-	int flushing_interrupted;
 
 	uint16_t ocf_core_inactive_count;
 

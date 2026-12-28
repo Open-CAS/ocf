@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 #
 
+from ctypes import c_int, c_void_p
 import os
 import random
 
@@ -16,7 +17,7 @@ from pyocf.types.volume import ErrorDevice, RamVolume, TraceDevice, Volume
 from pyocf.types.volume_core import CoreVolume
 from pyocf.types.data import Data
 from pyocf.types.io import IoDir, Sync
-from pyocf.types.shared import CacheLineSize, OcfError
+from pyocf.types.shared import CacheLineSize, OcfCompletion, OcfError, OcfErrorCode
 from pyocf.rio import Rio, ReadWrite
 
 
@@ -342,5 +343,92 @@ def test_flush_merges_contiguous_lines(pyocf_ctx):
     core_bytes = core_ram.get_bytes()
     for addr, size in ranges:
         assert core_bytes[addr : addr + size] == contents[addr]
+
+    cache.stop()
+
+
+class HeldWritesDevice(TraceDevice):
+    def __init__(self, vol, uuid=None):
+        super().__init__(vol, uuid=uuid)
+        self.hold = False
+        self.held = []
+
+    def do_forward_io(self, token, rw, addr, nbytes, offset):
+        if self.hold and rw == IoDir.WRITE:
+            self.held.append((token, rw, addr, nbytes, offset))
+            return
+        super().do_forward_io(token, rw, addr, nbytes, offset)
+
+    def release(self):
+        self.hold = False
+        held, self.held = self.held, []
+        for args in held:
+            self.vol.do_forward_io(*args)
+
+
+def test_flush_queue(pyocf_ctx):
+    """
+    Flushes started while another one runs wait for it and run in the order
+    they were started; the interrupt ends only the interruptible ones waiting
+    """
+    pyocf_ctx.register_volume_type(HeldWritesDevice)
+
+    cache = Cache.start_on_device(
+        RamVolume(S.from_MiB(50)), cache_mode=CacheMode.WB, metadata_volatile=True
+    )
+    devices = [HeldWritesDevice(RamVolume(S.from_MiB(100))) for _ in range(2)]
+    cores = [Core.using_device(device, name=f"core{i}") for i, device in enumerate(devices)]
+    for core in cores:
+        cache.add_core(core)
+    cache.set_cleaning_policy(CleaningPolicy.NOP)
+
+    queue = cache.get_default_queue()
+    for core in cores:
+        Rio().target(CoreVolume(core)).bs(S.from_KiB(4)).readwrite(
+            ReadWrite.WRITE
+        ).size(S.from_MiB(10)).run([queue])
+
+    order = []
+    devices[0].hold = True
+    cache.write_lock()
+
+    first = OcfCompletion(
+        [("core", c_void_p), ("priv", c_void_p), ("error", c_int)],
+        callback=lambda c: order.append("first"),
+    )
+    cache.owner.lib.ocf_mngt_core_flush(cores[0].handle, False, first, None)
+    while not devices[0].held:
+        first.wait(0.01)
+
+    second = OcfCompletion(
+        [("core", c_void_p), ("priv", c_void_p), ("error", c_int)],
+        callback=lambda c: order.append("second"),
+    )
+    cache.owner.lib.ocf_mngt_core_flush(cores[1].handle, False, second, None)
+    interruptible = OcfCompletion(
+        [("cache", c_void_p), ("priv", c_void_p), ("error", c_int)],
+        callback=lambda c: order.append("interruptible"),
+    )
+    cache.owner.lib.ocf_mngt_cache_flush(cache.cache_handle, True, interruptible, None)
+
+    assert not second.wait(0.5)
+    assert not interruptible.completed()
+
+    cache.owner.lib.ocf_mngt_cache_flush_interrupt(cache.cache_handle)
+    assert interruptible.wait(5)
+    assert (
+        OcfErrorCode(abs(interruptible.results["error"]))
+        == OcfErrorCode.OCF_ERR_FLUSHING_INTERRUPTED
+    )
+    assert not first.completed() and not second.completed()
+
+    devices[0].release()
+    assert first.wait(30) and second.wait(30)
+    cache.write_unlock()
+
+    assert order == ["interruptible", "first", "second"]
+    assert first.results["error"] == 0
+    assert second.results["error"] == 0
+    assert cache.get_stats()["usage"]["dirty"]["value"] == 0
 
     cache.stop()
