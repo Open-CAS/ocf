@@ -414,10 +414,8 @@ static int _ocf_mngt_flush_sweep_step(struct ocf_request *req)
 
 	sweep->ticks1 = env_get_tick_count();
 
-	ocf_metadata_start_exclusive_access(&cache->metadata_lock);
 	ocf_cleaner_do_flush_data_async(cache, sweep->data, sweep->count,
 			&sweep->attribs);
-	ocf_metadata_end_exclusive_access(&cache->metadata_lock);
 
 	return 0;
 }

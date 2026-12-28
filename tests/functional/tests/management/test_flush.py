@@ -432,3 +432,53 @@ def test_flush_queue(pyocf_ctx):
     assert cache.get_stats()["usage"]["dirty"]["value"] == 0
 
     cache.stop()
+
+
+def test_flush_concurrent_writes(pyocf_ctx):
+    """
+    Writes to the lines a flush has collected, before and while it flushes
+    them, end up on the core with their last data
+    """
+    block = int(S.from_KiB(4))
+    blocks = 5120
+    cache = Cache.start_on_device(
+        RamVolume(S.from_MiB(50)), cache_mode=CacheMode.WB, metadata_volatile=True
+    )
+    core_ram = RamVolume(S.from_MiB(100))
+    core = Core.using_device(core_ram)
+    cache.add_core(core)
+    cache.set_cleaning_policy(CleaningPolicy.NOP)
+
+    vol = CoreVolume(core)
+    queue = cache.get_default_queue()
+    expected = {}
+
+    def write(i):
+        expected[i] = os.urandom(block)
+        io = vol.new_io(queue, i * block, block, IoDir.WRITE, 0, 0)
+        io.set_data(Data.from_bytes(expected[i]))
+        assert int(Sync(io).submit().results["err"]) == 0
+
+    vol.open()
+    for i in range(blocks):
+        write(i)
+
+    cache.write_lock()
+    flushed = OcfCompletion([("cache", c_void_p), ("priv", c_void_p), ("error", c_int)])
+    cache.owner.lib.ocf_mngt_cache_flush(cache.cache_handle, False, flushed, None)
+    rewrites = 0
+    while not flushed.completed():
+        write(random.randrange(blocks))
+        rewrites += 1
+    cache.write_unlock()
+    assert flushed.results["error"] == 0
+    assert rewrites > 0
+
+    cache.flush()
+    vol.close()
+
+    core_bytes = core_ram.get_bytes()
+    for i, content in expected.items():
+        assert core_bytes[i * block : (i + 1) * block] == content, f"block {i}"
+
+    cache.stop()
