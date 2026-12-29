@@ -10,6 +10,8 @@
  *	INSERT HERE LIST OF FUNCTIONS YOU WANT TO LEAVE
  *	ONE FUNCTION PER LINE
  *  lru_iter_init
+ *  lru_iter_advance
+ *  _lru_iter_advance_list
  *  lru_iter_cleaning_init
  *  _lru_next_lru
  *  _lru_lru_is_empty
@@ -59,16 +61,21 @@ void write_test_case_description(void)
 	unsigned i, j, l;
 	unsigned test_case = 0;
 
+	for (i = 0; i < 10 * OCF_NUM_LRU_LISTS; i++)
+		for (j = 0; j < OCF_NUM_LRU_LISTS; j++)
+			for (l = 0; l < num_cases; l++)
+				test_cases[i][j][l] = OCF_CACHE_LINE_INVALID;
+
 	// case 0 - all lists empty
 	for (i = 0; i < OCF_NUM_LRU_LISTS; i++) {
-		test_cases[0][i][test_case] = -1;
+		test_cases[0][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 1 - all lists with single element
 	test_case++;
 	for (i = 0; i < OCF_NUM_LRU_LISTS; i++) {
 		test_cases[0][i][test_case] = 10 * i;
-		test_cases[1][i][test_case] = -1;
+		test_cases[1][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 2 - all lists have between 1 and 5 elements, increasingly
@@ -78,7 +85,7 @@ void write_test_case_description(void)
 
 		for (j = 0; j < num_elements; j++)
 			test_cases[j][i][test_case] = 10 * i + j;
-		test_cases[j][i][test_case] = -1;
+		test_cases[j][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 3 - all lists have between 1 and 5 elements, modulo index
@@ -88,7 +95,7 @@ void write_test_case_description(void)
 
 		for (j = 0; j < num_elements; j++)
 			test_cases[j][i][test_case] = 10 * i + j;
-		test_cases[j][i][test_case] = -1;
+		test_cases[j][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 4 - all lists have between 0 and 4 elements, increasingly
@@ -98,7 +105,7 @@ void write_test_case_description(void)
 
 		for (j = 0; j < num_elements; j++)
 			test_cases[j][i][test_case] = 10 * i + j;
-		test_cases[j][i][test_case] = -1;
+		test_cases[j][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 5 - all lists have between 0 and 4 elements, modulo index
@@ -108,7 +115,7 @@ void write_test_case_description(void)
 
 		for (j = 0; j < num_elements; j++)
 			test_cases[j][i][test_case] = 10 * i + j;
-		test_cases[j][i][test_case] = -1;
+		test_cases[j][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 6 - list length increasing by 1 from 0
@@ -118,7 +125,7 @@ void write_test_case_description(void)
 
 		for (j = 0; j < num_elements; j++)
 			test_cases[j][i][test_case] = OCF_NUM_LRU_LISTS * i + j;
-		test_cases[j][i][test_case] = -1;
+		test_cases[j][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 7 - list length increasing by 1 from 1
@@ -128,7 +135,7 @@ void write_test_case_description(void)
 
 		for (j = 0; j < num_elements; j++)
 			test_cases[j][i][test_case] = 2 * OCF_NUM_LRU_LISTS * i + j;
-		test_cases[j][i][test_case] = -1;
+		test_cases[j][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 8 - list length increasing by 4 from 0
@@ -138,7 +145,7 @@ void write_test_case_description(void)
 
 		for (j = 0; j < num_elements; j++)
 			test_cases[j][i][test_case] = 4 * OCF_NUM_LRU_LISTS * i + j;
-		test_cases[j][i][test_case] = -1;
+		test_cases[j][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// case 9 - list length increasing by 4 from 1
@@ -148,7 +155,7 @@ void write_test_case_description(void)
 
 		for (j = 0; j < num_elements; j++)
 			test_cases[j][i][test_case] = 5 * OCF_NUM_LRU_LISTS * i + j;
-		test_cases[j][i][test_case] = -1;
+		test_cases[j][i][test_case] = OCF_CACHE_LINE_INVALID;
 	}
 
 	// cases 10-19: cases 0-9 rotated right by 4
@@ -160,12 +167,12 @@ void write_test_case_description(void)
 		for (i = 0; i < OCF_NUM_LRU_LISTS; i++) {
 			unsigned curr_list = (i + 4) % OCF_NUM_LRU_LISTS;
 			j = 0;
-			while(test_cases[j][i][matching_case] != -1) {
+			while(test_cases[j][i][matching_case] != OCF_CACHE_LINE_INVALID) {
 				test_cases[j][curr_list][test_case] =
 						test_cases[j][i][matching_case];
 				j++;
 			}
-			test_cases[j][curr_list][test_case] = -1;
+			test_cases[j][curr_list][test_case] = OCF_CACHE_LINE_INVALID;
 		}
 		test_case++;
 	}
@@ -175,7 +182,7 @@ void write_test_case_description(void)
 	for (test_case = 0; test_case < num_cases; test_case++) {
 		for (i = 0; i < OCF_NUM_LRU_LISTS; i++) {
 			j = 0;
-			while (test_cases[j][i][test_case] != -1) {
+			while (test_cases[j][i][test_case] != OCF_CACHE_LINE_INVALID) {
 				test_cases[j][i][test_case] = test_cases[j][i][test_case] *
 						OCF_NUM_LRU_LISTS + i;
 				j++;
@@ -195,7 +202,7 @@ void write_test_case_description(void)
 		for (i = 0; i < OCF_NUM_LRU_LISTS; i++) {
 			print_message("list %02u: ", i);
 			j = 0;
-			while (test_cases[j][i][test_case] != -1) {
+			while (test_cases[j][i][test_case] != OCF_CACHE_LINE_INVALID) {
 				print_message("%u ", test_cases[j][i][test_case]);
 				j++;
 			}
@@ -215,12 +222,12 @@ struct ocf_lru_list *__wrap_ocf_lru_get_list(struct ocf_user_part *user_part,
 {
 	unsigned i = 0;
 
-	while (test_cases[i][lru][current_case] != -1)
+	while (test_cases[i][lru][current_case] != OCF_CACHE_LINE_INVALID)
 		i++;
 
 	if (i == 0) {
-		list.head = -1;
-		list.tail = -1;
+		list.head = OCF_CACHE_LINE_INVALID;
+		list.tail = OCF_CACHE_LINE_INVALID;
 		list.num_nodes = 0;
 	} else {
 		list.head = test_cases[0][lru][current_case];
@@ -254,10 +261,10 @@ struct ocf_lru_meta *__wrap_ocf_metadata_get_lru(
 	{
 		j = 0;
 
-		while (test_cases[j][i][current_case] != -1) {
+		while (test_cases[j][i][current_case] != OCF_CACHE_LINE_INVALID) {
 			if (test_cases[j][i][current_case] == line) {
 				if (j == 0) {
-					g_lru_meta.prev = -1;
+					g_lru_meta.prev = OCF_CACHE_LINE_INVALID;
 				} else {
 					g_lru_meta.prev =
 						test_cases[j - 1][i][current_case];
@@ -290,10 +297,10 @@ void __wrap_add_lru_head(ocf_cache_t cache,
 	unsigned i, j = collision_index % OCF_NUM_LRU_LISTS;
 
 	i = 1;
-	while (test_cases[i][j][current_case] != -1)
+	while (test_cases[i][j][current_case] != OCF_CACHE_LINE_INVALID)
 		i++;
 
-	test_cases[i+1][j][current_case] = -1;
+	test_cases[i+1][j][current_case] = OCF_CACHE_LINE_INVALID;
 
 	while (i--)
 		test_cases[i + 1][j][current_case] = test_cases[i][j][current_case];
@@ -318,7 +325,7 @@ void __wrap_remove_lru_list(ocf_cache_t cache,
 	{
 		j = 0;
 
-		while (test_cases[j][i][current_case] != -1) {
+		while (test_cases[j][i][current_case] != OCF_CACHE_LINE_INVALID) {
 			if (!found && test_cases[j][i][current_case] == collision_index) {
 				assert_int_equal(test_cases[0][i][current_case], list->head);
 				found = true;
@@ -366,7 +373,7 @@ static void _lru_run_test(unsigned test_case)
 	{
 		struct ocf_lru_iter iter;
 		ocf_cache_line_t cache_line, expected_cache_line;
-		unsigned curr_lru = start_pos;
+		unsigned curr_lru;
 		unsigned pos[OCF_NUM_LRU_LISTS];
 		unsigned i;
 
@@ -374,59 +381,51 @@ static void _lru_run_test(unsigned test_case)
 
 		for (i = 0; i < OCF_NUM_LRU_LISTS; i++)
 		{
-			pos[i] = -1;
-			while(test_cases[pos[i] + 1][i][test_case] != -1)
+			pos[i] = 0;
+			while (test_cases[pos[i]][i][test_case] !=
+					OCF_CACHE_LINE_INVALID)
 				pos[i]++;
 		}
 
 		lru_iter_cleaning_init(&iter, NULL, NULL, start_pos);
 
-		do {
-			/* check what is expected to be returned from iterator */
-			if (pos[curr_lru] == -1) {
-				i = 1;
-				while (i < OCF_NUM_LRU_LISTS &&
-					pos[(curr_lru + i) % OCF_NUM_LRU_LISTS]
-						== -1) {
-					i++;
-				}
-				if (i == OCF_NUM_LRU_LISTS) {
-					/* reached end of lists */
-					expected_cache_line = -1;
-				} else {
-					curr_lru = (curr_lru + i) % OCF_NUM_LRU_LISTS;
-					expected_cache_line = test_cases[pos[curr_lru]]
-							[curr_lru][test_case];
-					pos[curr_lru]--;
-				}
-			} else {
+		/* The iterator starts at the list preceding start_pos and
+		 * consumes each list from tail to head before advancing. */
+		for (i = 0; i < OCF_NUM_LRU_LISTS; i++) {
+			curr_lru = (start_pos + i + OCF_NUM_LRU_LISTS - 1) %
+					OCF_NUM_LRU_LISTS;
+
+			while (pos[curr_lru] > 0) {
+				pos[curr_lru]--;
 				expected_cache_line = test_cases[pos[curr_lru]]
 						[curr_lru][test_case];
-				pos[curr_lru]--;
-			}
 
-			/* get cacheline from iterator */
-			cache_line = lru_iter_cleaning_next(&iter);
+				/* get cacheline from iterator */
+				cache_line = lru_iter_cleaning_next(&iter);
 
 #ifdef DEBUG
-			if (cache_line == expected_cache_line) {
-				print_message("case %u cline 0x%x ok\n",
-						test_case, cache_line);
-			} else {
-				print_message("case %u cline 0x%x NOK expected 0x%x\n",
-						test_case, cache_line, expected_cache_line);
-			}
+				if (cache_line == expected_cache_line) {
+					print_message("case %u cline 0x%x ok\n",
+							test_case, cache_line);
+				} else {
+					print_message("case %u cline 0x%x NOK expected 0x%x\n",
+							test_case, cache_line,
+							expected_cache_line);
+				}
 #endif
-			assert_int_equal(cache_line, expected_cache_line);
-
-			curr_lru = (curr_lru + 1) % OCF_NUM_LRU_LISTS;
-		} while (cache_line != -1);
+				assert_int_equal(cache_line, expected_cache_line);
+			}
+		}
 
 		/* make sure all cachelines are visited */
 		for (i = 0; i < OCF_NUM_LRU_LISTS; i++)
 		{
-			assert_int_equal((unsigned)-1, pos[i]);
+			assert_int_equal(0, pos[i]);
 		}
+
+		/* all lists exhausted, iterator must report end marker */
+		cache_line = lru_iter_cleaning_next(&iter);
+		assert_int_equal(OCF_CACHE_LINE_INVALID, cache_line);
 	}
 }
 
