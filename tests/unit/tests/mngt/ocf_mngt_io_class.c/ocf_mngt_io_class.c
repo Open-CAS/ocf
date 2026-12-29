@@ -107,6 +107,27 @@ static inline void setup_valid_config(struct ocf_mngt_io_class_config *cfg,
 	}
 }
 
+static struct ocf_lst_entry *test_user_part_lst_getter(
+		struct ocf_cache *cache, ocf_cache_line_t idx)
+{
+	return &cache->user_parts[idx].lst_valid;
+}
+
+static int test_user_part_lst_cmp(struct ocf_cache *cache,
+		struct ocf_lst_entry *e1, struct ocf_lst_entry *e2)
+{
+	return 0;
+}
+
+/* ocf_mngt_cache_io_classes_configure() walks user_part_list with
+ * for_each_user_part(). Initialize it as an empty list so the iteration
+ * terminates immediately without touching uninitialized list head. */
+static void init_user_part_list(struct ocf_cache *cache)
+{
+	ocf_lst_init(cache, &cache->user_part_list, OCF_USER_IO_CLASS_MAX,
+			test_user_part_lst_getter, test_user_part_lst_cmp);
+}
+
 static void ocf_mngt_io_classes_configure_test03(void **state)
 {
 	struct ocf_cache *cache;
@@ -123,6 +144,8 @@ static void ocf_mngt_io_classes_configure_test03(void **state)
 	}
 	cache->device = 1;
 
+	init_user_part_list(cache);
+
 	setup_valid_config(cfg.config, true);
 
 	for (i = 0; i < OCF_USER_IO_CLASS_MAX; i++) {
@@ -132,6 +155,8 @@ static void ocf_mngt_io_classes_configure_test03(void **state)
 
 	/* Removing default io_class is not allowed */
 	for (i = 1; i < OCF_USER_IO_CLASS_MAX; i++) {
+		if (i == OCF_IO_CLASS_PREFETCH)
+			continue;
 		expect_function_call(__wrap_ocf_user_part_is_valid);
 		will_return(__wrap_ocf_user_part_is_valid, 1);
 
@@ -167,8 +192,13 @@ static void ocf_mngt_io_classes_configure_test02(void **state)
 				test_malloc(sizeof(struct ocf_user_part_config));
 	}
 
-	strcpy(cache->user_parts[0].config->name, "unclassified");
+	for (i = 0; i < OCF_USER_IO_CLASS_MAX; i++)
+		strcpy(cache->user_parts[i].config->name,
+			i == OCF_IO_CLASS_UNCLASSIFIED ? "unclassified" :
+			"test_io_class_name");
 	cache->device = 1;
+
+	init_user_part_list(cache);
 
 	setup_valid_config(cfg.config, false);
 
@@ -196,13 +226,15 @@ static void ocf_mngt_io_classes_configure_test02(void **state)
 		expect_function_call(__wrap__ocf_mngt_set_partition_size);
 		will_return(__wrap__ocf_mngt_set_partition_size, 0);
 
-		expect_function_call(__wrap_ocf_user_part_is_valid);
-		will_return(__wrap_ocf_user_part_is_valid, 0);
+		if (i != OCF_IO_CLASS_PREFETCH) {
+			expect_function_call(__wrap_ocf_user_part_is_valid);
+			will_return(__wrap_ocf_user_part_is_valid, 0);
 
-		expect_function_call(__wrap_ocf_user_part_set_valid);
-		expect_in_range(__wrap_ocf_user_part_set_valid, id, OCF_IO_CLASS_ID_MIN,
-				OCF_IO_CLASS_ID_MAX);
-		expect_value(__wrap_ocf_user_part_set_valid, valid, true);
+			expect_function_call(__wrap_ocf_user_part_set_valid);
+			expect_in_range(__wrap_ocf_user_part_set_valid, id, OCF_IO_CLASS_ID_MIN,
+					OCF_IO_CLASS_ID_MAX);
+			expect_value(__wrap_ocf_user_part_set_valid, valid, true);
+		}
 
 		expect_function_call(__wrap_ocf_user_part_set_prio);
 	}
