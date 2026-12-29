@@ -8,6 +8,7 @@
  * <tested_function>ocf_remap_do</tested_function>
  * <functions_to_leave>
 	ocf_evict_user_partitions
+	ocf_evict_user_partitions_once
  * </functions_to_leave>
  */
 
